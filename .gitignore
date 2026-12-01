@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+dist-vercel/
+.vercel/
+.env
+.env.*
+supabase/.temp/
+supabase/.branches/
+# never publish: a copy of a competitor's website kept for reference
+demo code/
+# the client's raw videos and photos stay on OneDrive
+/WhatsApp Video *.mp4
+/*.jpeg

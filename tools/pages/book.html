@@ -1,0 +1,78 @@
+<!--title: Book a clean | Clean Force-->
+<!--desc: Book home, sofa or office cleaning in Malé and Hulhumalé. Pick a service and a time, pay cash or by transfer.-->
+<!--hdr: light-->
+<!--scripts: <script src="assets/js/book.js"></script>-->
+<main id="main" class="page booking">
+  <div class="wrap">
+    <div id="flow">
+      <h1>Book a clean</h1>
+      <div class="bk">
+        <div>
+          <ol class="steps" id="steps"><li class="on"><span>What</span></li><li><span>When</span></li><li><span>You</span></li></ol>
+          <form id="bkForm" novalidate>
+            <section class="panel" data-step="0">
+              <h2>What should we clean?</h2>
+              <p class="muted" style="margin:-10px 0 18px">See every price below. You sign in at the end, only to send the request. <a href="services.html">Full price list</a></p>
+              <div class="svc-pick" id="svcPick" role="radiogroup" aria-label="Service"></div>
+              <div id="kindWrap" hidden><h3 id="kindLabel">Type of business</h3><div class="chips" id="kindPick" role="radiogroup" aria-labelledby="kindLabel"></div></div>
+              <h3 id="optLabel">Flat size</h3>
+              <div class="chips" id="optPick" role="radiogroup" aria-labelledby="optLabel"></div>
+              <div id="addonWrap"><h3>Extras <small style="color:var(--muted);font-weight:400">optional</small></h3><div class="chips" id="addonPick"></div></div>
+              <div id="scopeBox"></div>
+            </section>
+            <section class="panel" data-step="1" hidden>
+              <h2>When suits you?</h2>
+              <p class="muted" style="margin:-6px 0 18px">Pick a day, then a time. Booked times show without names.</p>
+              <div id="calPick" class="cal-wrap in-bk"></div>
+              <p class="err" id="err1" hidden role="alert" style="margin-top:14px">Pick a day and a time.</p>
+            </section>
+            <section class="panel" data-step="2" hidden>
+              <h2>Where, and how you pay</h2>
+              <div class="kind" role="radiogroup" aria-label="Booking for">
+                <label><input type="radio" name="kind" value="home" checked><span>Home</span></label>
+                <label><input type="radio" name="kind" value="business"><span>Business</span></label>
+              </div>
+              <p class="signed" id="signedAs" hidden></p>
+              <div class="grid2">
+                <label class="field" id="nameField"><span id="nameLbl">Your name</span><input class="inp" name="name" autocomplete="name" required></label>
+                <label class="field" id="contactField" hidden><span>Contact person</span><input class="inp" name="contact" autocomplete="name" placeholder="Who we ask for"></label>
+                <label class="field" id="emailField"><span>Email</span><input class="inp" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required><small class="fh">You track the booking and sign in with it.</small></label>
+                <label class="field" id="phoneField"><span>Phone</span><span class="tel-in"><b>+960</b><input class="inp" name="phone" inputmode="tel" autocomplete="tel-national" placeholder="7xxxxxx" required></span><small class="fh">For the day of the visit.</small></label>
+                <label class="field"><span>Area</span><select class="inp" name="area" id="areaSel"></select></label>
+                <label class="field"><span>Building and flat</span><input class="inp" name="address" placeholder="Hiya Tower 7, Flat 12-04" required></label>
+                <div class="full"><button class="addnote" type="button" id="noteBtn">+ Add a note</button>
+                  <label class="field" id="noteField" hidden><span>Note <small>optional</small></span><textarea class="inp" name="notes" placeholder="Key with the guard, pets, parking"></textarea></label></div>
+              </div>
+              <h3>Payment</h3>
+              <div class="pay">
+                <label class="pick"><input type="radio" name="method" value="transfer" checked><span class="box"><span class="dot"></span><span><b>Bank transfer</b><small>Upload the slip now, or later in My bookings.</small></span></span></label>
+                <label class="pick"><input type="radio" name="method" value="cash"><span class="box"><span class="dot"></span><span><b>Cash</b><small>Paid before the visit. Our office arranges it.</small></span></span></label>
+              </div>
+              <div class="bankbox" id="bankBox" hidden>
+                <span id="bankName"></span>
+                <span><code id="acc"></code><button class="copy" type="button" id="copyAcc">Copy</button></span>
+                <label class="field" style="margin-top:8px"><span>Transfer slip <small>optional</small></span><input class="inp" type="file" name="slip" accept="image/*,.pdf" style="padding-top:12px"></label>
+              </div>
+              <p class="err" id="err2" hidden role="alert" style="margin-top:14px"></p>
+            </section>
+            <div class="nav-row">
+              <button class="btn btn-line plain" type="button" id="back" hidden>Back</button>
+              <span></span>
+              <button class="btn" type="button" id="next">Continue <span class="ic">{{arr}}</span></button>
+            </div>
+          </form>
+        </div>
+        <aside class="sum" aria-label="Your booking">
+          <div class="in-s">
+            <div class="sum-h"><span class="sum-ic" id="sIc"></span><h3 id="sName">Home cleaning</h3></div>
+            <dl id="sList"></dl>
+            <div class="tot"><span>Total</span><b id="sTot">0 MVR</b></div>
+            <p class="note">Confirmed once it is paid. Free to move or cancel up to a day before.</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <div id="done" hidden></div>
+  </div>
+  <div class="mbar" id="mbar"><button class="back" type="button" id="mBack" aria-label="Back" hidden>{{back}}</button><div class="t"><small id="mStep">Step 1 of 3</small><b id="mTot">0 MVR</b></div><button class="btn btn-sm" type="button" id="mNext">Continue <span class="ic">{{arr}}</span></button></div>
+</main>
