@@ -9,6 +9,7 @@ Older demos, not updated since 26 Nov: the browser-only demo https://muaaadh.git
 - In use: 5 customers (4 with their own login), 8 bookings (5 deep cleaning, 3 sofa; 2 confirmed, 2 done, 4 cancelled), the latest made on 30 Nov
 - Live code = this folder: last deploy 28 Nov 17:50, all 10 migrations applied (last `20261128140000_mattress_chairs.sql`), functions `account` and `notify` deployed
 - Still not set: bank account, email sender (`MAIL_FROM`), region (Seoul)
+- Code on GitHub from 1 Dec: `muaaadh/clean-force-mockup`, branch `main` (public; the old GitHub Pages demo at the repo root is gone). Work in a clone outside OneDrive; the raw client videos, photos and `demo code/` stay on OneDrive only
 
 ## Open: waiting on the client (28 Nov 2026)
 

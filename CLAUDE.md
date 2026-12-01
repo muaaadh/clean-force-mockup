@@ -21,7 +21,7 @@ Booking website, customer portal and staff admin for Clean Force, a cleaning com
 | `tools/` | Browser tests, the deploy script, `tools/live/live.env` (live settings, nothing secret) |
 | `ref/` | Screenshots and originals (`ref/img-originals/`). `demo code/` is a copy of a competitor's site, never publish it |
 
-The folder is on OneDrive and is not a git repository.
+Code: GitHub `muaaadh/clean-force-mockup`, branch `main` (public). Work in a clone outside OneDrive: git inside a synced folder causes conflicts. The OneDrive folder (`Dheemi/Clients/Clean Force/web`) also keeps what git leaves out: the client's raw videos and photos and `demo code/`. The repo is public: never commit secrets, customer data or `demo code/`. Commit or push only when the user asks.
 
 ## Commands
 
@@ -62,15 +62,16 @@ bash tools/deploy-vercel.sh                  # builds a temp copy: live config, 
 
 ## A new computer
 
-The folder is on OneDrive and the code is on GitHub, but these stay behind on the old Mac and must be set up again:
+The code is on GitHub and the raw client files on OneDrive, but these stay behind on the old Mac and must be set up again:
 
-1. Tools: `brew install node postgresql@17 poppler ffmpeg supabase/tap/supabase` and `npm i -g vercel`. Browsers for the tests: `bash tools/pw-sync.sh` (if it says no browsers: `cd ~/.cache/cleanforce-pw && npx playwright-core install chromium webkit`).
-2. Keychain: make new tokens rather than copying the old ones (the old ones were pasted in chat), then revoke the old ones:
+1. Code: `gh repo clone muaaadh/clean-force-mockup` into a folder outside OneDrive, and work there.
+2. Tools: `brew install node postgresql@17 poppler ffmpeg supabase/tap/supabase` and `npm i -g vercel`. Browsers for the tests: `bash tools/pw-sync.sh` (if it says no browsers: `cd ~/.cache/cleanforce-pw && npx playwright-core install chromium webkit`).
+3. Keychain: make new tokens rather than copying the old ones (the old ones were pasted in chat), then revoke the old ones:
    - Supabase: an access token from the account that owns the project, then `security add-generic-password -s cleanforce-supabase -a cleanforce -w` (paste it at the prompt)
    - Vercel: a token from the client's Vercel account, `security add-generic-password -s cleanforce-vercel -a cleanforce -w`
    - Admin password: `security add-generic-password -s cleanforce-staff -a office@cleanforce.mv -w` (or set a new one with Change password in the admin)
-3. `supabase link --project-ref fgwnwvwxwhtnvamssomw` once, in this folder.
-4. Claude Code's own memory of this project does not move; this file and `NOTES.md` carry it.
+4. `supabase link --project-ref fgwnwvwxwhtnvamssomw` once, in the clone.
+5. Claude Code's own memory of this project does not move; this file and `NOTES.md` carry it.
 
 ## Accounts and secrets
 
