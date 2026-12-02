@@ -29,6 +29,7 @@
     if (sid === 'sofa') return one('seat', n);
     if (sid === 'bath') return oid === 'b1' ? one('bath', 1) : oid === 'bk' ? one('kitchen') : one('bath', 2) + one('kitchen');
     if (sid === 'office') return one('desk', /^r/.test(oid) ? +oid.slice(1) : 2);
+    if (sid === 'ac') return one('ac');
     if (sid === 'mattress') return /^g/.test(oid) ? one('rug', +oid.slice(1)) : one('bed', +oid.slice(1));
     return one('bed', parseInt(oid, 10) || 1);
   };

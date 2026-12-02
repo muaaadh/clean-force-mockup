@@ -26,7 +26,7 @@ do $$ declare v text; n int; begin
   select count(distinct x), count(*) filter (where x !~ '^CF-[1-9][0-9]{5}$') into n, v from (select public.new_booking_id() x from generate_series(1, 300)) s;
   if n < 299 or v::int <> 0 then raise exception 'FAIL random booking numbers: % distinct, % malformed', n, v; end if;
   -- client feedback 27 Nov: two hour windows from 9 am (Fridays from 2 pm), Businesses by sq ft
-  if (select slots from public.settings) <> array['09:00', '11:00', '14:00', '16:00', '19:00'] or (select friday_from from public.settings) <> '14:00' then raise exception 'FAIL windows'; end if;
+  if (select slots from public.settings) <> array['09:00', '11:00', '14:00', '16:00', '19:00'] or (select friday_from from public.settings) <> '24:00' then raise exception 'FAIL windows (closed on Fridays)'; end if;
   if (select name || ':' || price from public.service_options where service_id = 'office' and id = 'r5') <> 'Over 2,000 sq ft:0' or (select name from public.services where id = 'office') <> 'Business cleaning' then raise exception 'FAIL businesses'; end if;
   if (select allowed_mime_types from storage.buckets where id = 'slips') is distinct from array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif', 'application/pdf'] then raise exception 'FAIL slip types'; end if;
   -- 5 wrong claims an hour per email, then 'slow' even with the right proof

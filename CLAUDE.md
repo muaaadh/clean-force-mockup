@@ -37,7 +37,7 @@ E2E_DIR="$PW/tools" bash tools/e2e-live.sh [webkit]   # the live site: makes a r
 bash tools/live/sql.sh "select count(*) from public.bookings"   # read only SQL on the live database (--write to change data)
 ```
 
-Expected (28 Nov 2026): database all pass, driver 17, e2e 54, admin 103, PDF 13, bugs 27, live 47, in both browsers.
+Expected (3 Dec 2026, after v14): database all pass, driver 17, e2e 54, admin 103, PDF 13, bugs 32, live 48, in both browsers.
 
 Deploy (the user has asked for changes to go live once tested):
 
@@ -53,6 +53,8 @@ bash tools/deploy-vercel.sh                  # builds a temp copy: live config, 
 - `data.js` and the database must agree. Prices, sizes, extras, time windows (`slots`) and Friday start live in both. Change them with a new migration and in `data.js` together; the database checks every booking and works out the price itself.
 - Price 0 means "Ask for a price": shown, never bookable online.
 - Time windows: `slots` are window starts (09:00, 11:00, 14:00, 16:00, 19:00), `slotHours: 2` gives the end. Customers see "09:00 – 11:00" (`CF.slotLabel`).
+- Closed on Fridays: `fridayFrom` / `friday_from` is '24:00', so no Friday time is open. A time such as '14:00' opens Fridays from then; change `data.js` and the database together.
+- Bank details live only in `public.settings` (set with `tools/live/sql.sh --write`), never in a migration or `data.js` (the demo's sample account there is for the tests).
 - `kinds` on a service: Businesses (`office`) asks Office / Restaurant / Commercial space and writes it in the booking notes; Mattress & rugs (`mattress`) uses the kind to pick which sizes show. Each kind has its own what's included list (`scope`).
 - Counted extras (`per: true`, dining chairs): one entry per item in `addons`. Show them with `CF.addonText` / `CF.addonCounts`, never by listing `addons` directly.
 - Customers never see crew names, job counts or staff notes. The home page must not name crews.
@@ -64,7 +66,7 @@ bash tools/deploy-vercel.sh                  # builds a temp copy: live config, 
 
 The code is on GitHub and the raw client files on OneDrive, but these stay behind on the old Mac and must be set up again:
 
-1. Code: `gh repo clone muaaadh/clean-force-mockup` into a folder outside OneDrive, and work there.
+1. Code: `gh repo clone muaaadh/clean-force-mockup ~/Code/clean-force-mockup` (outside OneDrive), and work there. The MacBook Pro set up in Dec 2026 uses that path.
 2. Tools: `brew install node postgresql@17 poppler ffmpeg supabase/tap/supabase` and `npm i -g vercel`. Browsers for the tests: `bash tools/pw-sync.sh` (if it says no browsers: `cd ~/.cache/cleanforce-pw && npx playwright-core install chromium webkit`).
 3. Keychain: make new tokens rather than copying the old ones (the old ones were pasted in chat), then revoke the old ones:
    - Supabase: an access token from the account that owns the project, then `security add-generic-password -s cleanforce-supabase -a cleanforce -w` (paste it at the prompt)

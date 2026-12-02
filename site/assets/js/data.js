@@ -35,7 +35,11 @@ window.CF_DATA = {
     { id: 'office', name: 'Business cleaning', label: 'Businesses', short: 'Offices, restaurants and commercial spaces', incl: ['Offices, restaurants and shops', 'Before you open or after you close', 'Monthly invoice if regular'], unit: 'Size in sq ft', img: 'assets/img/office.jpg',
       kindsLabel: 'Type of business', kinds: [ { id: 'office', name: 'Office' }, { id: 'restaurant', name: 'Restaurant' }, { id: 'commercial', name: 'Commercial space' } ],
       options: [ { id: 'r1', name: 'Up to 500 sq ft', price: 600, h: 2 }, { id: 'r2', name: '500 to 1,000 sq ft', price: 1000, h: 3 }, { id: 'r3', name: '1,000 to 1,500 sq ft', price: 1300, h: 4 }, { id: 'r4', name: '1,500 to 2,000 sq ft', price: 1500, h: [4, 5] }, { id: 'r5', name: 'Over 2,000 sq ft', price: 0, h: [5, 6] } ],
-      old: [ { id: 'o1', name: 'Up to 2 rooms', price: 600, h: 2 }, { id: 'o3', name: '3 to 4 rooms', price: 1100, h: 2 }, { id: 'o5', name: '5 rooms or more', price: 1600, h: 2 } ] }
+      old: [ { id: 'o1', name: 'Up to 2 rooms', price: 600, h: 2 }, { id: 'o3', name: '3 to 4 rooms', price: 1100, h: 2 }, { id: 'o5', name: '5 rooms or more', price: 1600, h: 2 } ] },
+    // AC service (from Dec 2026, prices from the client's flyer). Prices are per AC unit; more units go in the note
+    { id: 'ac', name: 'AC service', short: 'Service, repair and installation', incl: ['Price per AC unit', 'Skilled AC technicians', 'Homes and offices'], unit: 'What do you need', img: 'assets/img/ac-service.jpg',
+      options: [ { id: 'a1', name: 'Full service', price: 800, h: 1.5 }, { id: 'a2', name: 'Indoor unit service', price: 600, h: 1 }, { id: 'a3', name: 'Gas filling, half', price: 400, h: 1 }, { id: 'a4', name: 'Gas filling, full', price: 800, h: 1 },
+        { id: 'a5', name: 'Water leakage fixing', price: 300, h: 1 }, { id: 'a6', name: 'Installation', price: 800, h: [2, 3] }, { id: 'a7', name: 'Relocation', price: 1000, h: [3, 4] } ] }
   ],
 
   // extras: `for` limits one to some services, `per` means it is counted (one entry in addons per chair)
@@ -49,7 +53,7 @@ window.CF_DATA = {
 
   slots: ['09:00', '11:00', '14:00', '16:00', '19:00'], // start of each two hour window (slotHours)
   slotHours: 2,
-  fridayFrom: '14:00', // Friday visits start after prayer
+  fridayFrom: '24:00', // closed on Fridays (client, 2 Dec 2026); a time such as '14:00' would open Fridays from then
   bookAhead: 30,       // days ahead a customer can book online
 
   teams: [{ id: 'A', name: 'Crew 1', members: '', active: true }], // the first load only; crews are managed in the admin
@@ -87,6 +91,9 @@ window.CF_DATA = {
     commercial: { inc: ['Shop floor, aisles and entrance', 'Counters, shelves and display glass', 'Fitting rooms and back rooms', 'Toilets and basins cleaned', 'Glass doors, door handles and switches', 'Bins emptied', 'Before you open or after you close', 'Our own products and equipment'],
       exc: ['Moving stock on shelves', 'Outside windows above the ground floor', 'High ceilings and signage', 'Carpet shampoo', 'Repairs'],
       extra: 'Shop window cleaning, carpet shampoo' },
+    ac: { inc: ['Filters, coil and fan cleaned', 'Drain line flushed', 'Indoor unit chemical wash (full and indoor service)', 'Outdoor unit cleaned (full service)', 'Cooling and gas pressure checked', 'Water leaks found and fixed (leakage fixing)', 'Covers to keep your room clean', 'Our own tools and chemicals'],
+      exc: ['Spare parts: we tell you the price before we fit any', 'Gas beyond the amount booked', 'New wiring or power points', 'Wall work for new pipe routes (installation: ask us first)'],
+      extra: 'More than one AC: add them in the note, the price is per unit' },
     office: { inc: ['Desks and work surfaces wiped (cleared desks)', 'Floors vacuumed and mopped', 'Pantry counters, sink and outside of appliances', 'Toilets and basins cleaned', 'Bins emptied', 'Glass doors, door handles and switches', 'Meeting rooms tidied', 'Before you open or after you close', 'Our own products and equipment'],
       exc: ['Papers and things left on desks', 'Inside the fridge and microwave', 'Outside windows', 'Carpet shampoo', 'Inside computers and equipment'],
       extra: 'Inside the pantry fridge, carpet shampoo' }

@@ -167,7 +167,7 @@
     return '';
   };
   CF.problemText = {
-    friday: 'Friday visits start at ' + D.fridayFrom + '.', full: 'That time is full. Pick another.', closed: 'We are closed then. Pick another time.', past: 'Pick a day from tomorrow.',
+    friday: D.fridayFrom >= '24:00' ? 'We are closed on Fridays. Pick another day.' : 'Friday visits start at ' + D.fridayFrom + '.', full: 'That time is full. Pick another.', closed: 'We are closed then. Pick another time.', past: 'Pick a day from tomorrow.',
     not_changeable: 'This visit can no longer be changed online. Call ' + D.phone + '.', network: 'No connection. Try again.', invalid: 'Check the details and try again.',
     no_customer: 'No account with this email yet.', bad_code: 'That code is not right, or it has expired.', bad_login: 'Wrong email or password.', exists: 'This email already has an account. Sign in instead.', prove: 'This email already has bookings. Add one of your booking numbers and the phone on it.', weak: 'Pick a stronger password, at least 10 characters.', sign_in: 'This email has an account. Sign in to book with it.', send_failed: 'We could not email a code. Sign in with your password, or WhatsApp ' + D.phone + '.', email_taken: 'That email belongs to another customer.', not_found: 'Not found.',
     slow: 'Too many tries. Wait an hour and try again, or WhatsApp ' + D.phone + '.', too_many: 'You have 3 requests waiting for us to confirm. To book more, call or WhatsApp ' + D.phone + '.', slip_file: 'Upload a photo or a PDF of the slip, up to 10 MB.', same_pw: 'That is the current password. Pick a new one.'

@@ -11,9 +11,18 @@ Older demos, not updated since 26 Nov: the browser-only demo https://muaaadh.git
 - Still not set: bank account, email sender (`MAIL_FROM`), region (Seoul)
 - Code on GitHub from 1 Dec: `muaaadh/clean-force-mockup`, branch `main` (public; the old GitHub Pages demo at the repo root is gone). Work in a clone outside OneDrive; the raw client videos, photos and `demo code/` stay on OneDrive only
 
+## v14 (2026-12-03, client requests of 2 Dec: bank account, closed on Fridays, AC service) — in the code, not live yet
+
+- Waiting for the new laptop's setup (tools and new tokens, see `CLAUDE.md`): then tests, `supabase db push`, the bank update below, deploy, live test, push to GitHub
+- Bank account for transfers, from the client: MVR account 7770000259871, name "BuyHub.Mv". Set on the live database (not a migration): `bash tools/live/sql.sh --write "update public.settings set bank_name = 'Bank of Maldives (MVR)', bank_account = '7770000259871', bank_holder = 'BuyHub.Mv'"`. The bank is assumed from the 13-digit 7770 number. The account name is not Clean Force: confirm with the client by phone before customers send money to it
+- Closed on Fridays: `fridayFrom: '24:00'` in `data.js` and `friday_from = '24:00'` in the database (migration `20261203120000_friday_ac.sql`). Every Friday time shows "Closed on Fridays"; a Friday booking is refused with "We are closed on Fridays"; the home page status says so; opening hours read "9 am to 9 pm, closed on Fridays". To open Fridays from 2 pm again, set both to '14:00'
+- AC service (`ac`), from the client's flyer, per AC unit: full service 800, indoor unit service 600, gas filling half 400, full 800, water leakage fixing 300, installation 800, relocation 1,000 MVR. More units go in the booking note. Card photo cropped from the flyer (`assets/img/ac-service.jpg`). Hours and the what's included list are placeholders. The client said AC starts "within a few days": bookings can come in before then
+- Tests: the live test checks that bank transfer shows an account number; `e2e-bugs.mjs` checks Fridays closed and the AC prices
+
 ## Open: waiting on the client (28 Nov 2026)
 
-- Bank account (bank, number, holder). Until then customers are told "We will send you our bank details"
+- Bank account: given on 2 Dec (see v14); to set live and to confirm the account name "BuyHub.Mv"
+- AC service: hours per job, the what's included list, whether more units cost the same per unit, and when to start taking bookings
 - Email: verify cleanforcemv.com in Resend and make a new sending key. Then booking emails and emailed sign in codes go on (`DEPLOY.md`, steps 2 and 3)
 - Database region: the project is in Seoul, far from Malé. Mumbai or Singapore is the next speed gain: a new project, rebuilt from the migrations, the two real accounts sign up again
 - Plans: Supabase Pro (Free pauses when idle, no backups, no leaked password check), Vercel Pro (Hobby is for non-commercial use)

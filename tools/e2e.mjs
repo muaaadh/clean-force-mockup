@@ -15,7 +15,7 @@ const freeTime = '.tm:is(.t-open,.t-few)';
 
 // home
 await p.goto(B, { waitUntil: 'load' }); await p.waitForSelector('#rows .srow');
-ok((await p.locator('#rows .srow').count()) === 8 && await p.evaluate(() => getComputedStyle(document.querySelector('#rows')).gridTemplateColumns.split(' ').length) === 4, 'pick a clean is a grid of 8');
+ok((await p.locator('#rows .srow').count()) === 9 && await p.evaluate(() => getComputedStyle(document.querySelector('#rows')).gridTemplateColumns.split(' ').length) === 4, 'pick a clean is a grid of 9');
 ok(/\d to \d hours/.test(await txt('#rows')), 'the grid shows hours');
 ok(/\d{2}:\d{2}/.test(await txt('#nextT')), 'next free time: ' + await txt('#nextT'));
 ok(await p.locator('#our-cleans .vid video').count() === 4 && await p.locator('#why-us .why-list li').count() === 7 && /Why choose Clean Force Maldives/.test(await txt('#why-us h2')), 'our cleans, and why us with the seven points');
@@ -46,10 +46,13 @@ await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(700); awai
 await p.goto(B + 'book.html?service=deep&option=3br', { waitUntil: 'load' }); await p.waitForSelector('#svcPick .box'); ok((await txt('#sTot')).includes('1,400'), 'total before login');
 ok(await p.evaluate(() => CF.api.createBooking({ name: 'X Y', phone: '7654321', email: 'a@example.com', area: 'male', address: 'abc', service: 'home', option: '1br', date: CF.addDays(CF.today(), 3), slot: '14:00' }).then(() => 'made', e => e.code)) === 'sign_in', 'no booking without a login');
 await p.click('#next'); await p.click('#next'); ok(!(await p.isHidden('#err1')), 'cannot continue without a time');
-ok(await p.locator('#calPick .day.on:is(.d-open,.d-some)').count() === 1, 'the calendar opens on a free day'); await p.click('#calPick .cal-nav.nx'); await p.locator('#calPick .day:is(.d-open,.d-some)').nth(1).click(); await p.locator('#calPick ' + freeTime).first().click();
+ok(await p.locator('#calPick .day.on:is(.d-open,.d-some)').count() === 1, 'the calendar opens on a free day'); await p.click('#calPick .cal-nav.nx');
+// the next month may hold only a day or two of the 30 day window (and Fridays are closed): if it has no free day, go back a month
+if (!(await p.locator('#calPick .day:is(.d-open,.d-some)').count())) await p.click('#calPick .cal-nav[data-m="-1"]');
+await p.locator('#calPick .day:is(.d-open,.d-some)').last().click(); await p.locator('#calPick ' + freeTime).first().click();
 const picked = await p.evaluate(() => [document.querySelector('#calPick .day.on').dataset.d, document.querySelector('#calPick .tm.on').dataset.s]); ok((await txt('#next')).includes('Sign in to continue'), 'sign in only at the end'); await p.click('#next'); await p.waitForSelector('#f1'); ok((await txt('#acct')).includes('Sign in to book'), 'asks to sign in');
 await p.click('[data-tab=up]'); for (const [k, v] of [['name', 'Test Person'], ['email', EM], ['phone', '7654321'], ['address', 'Hiya Tower 3, Flat 05-02'], ['pass', 'clean house 1']]) await p.fill('#fu [name=' + k + ']', v);
-await p.click('#fu button[type=submit]'); await p.waitForSelector('#signedAs:not([hidden])'); ok((await txt('#sTot')).includes('1,400') && (await txt('#sList')).includes(picked[1]), 'back at the last step with the clean and time kept'); ok(await p.locator('#svcPick .pk-ic .ico').count() === 6, 'form shows icons (6 bookable services)');
+await p.click('#fu button[type=submit]'); await p.waitForSelector('#signedAs:not([hidden])'); ok((await txt('#sTot')).includes('1,400') && (await txt('#sList')).includes(picked[1]), 'back at the last step with the clean and time kept'); ok(await p.locator('#svcPick .pk-ic .ico').count() === 7, 'form shows icons (7 bookable services)');
 ok((await txt('#signedAs')).includes('Test Person') && await p.isHidden('#nameField'), 'booking knows who you are');
 ok(!(await p.isHidden('#bankBox')), 'bank details shown'); ok((await txt('#next')).includes('1,400'), 'button says the price');
 // the office closes that time in another tab: this tab hears it

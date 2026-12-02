@@ -26,7 +26,7 @@ if (SEEDED) { ok(await adm.evaluate(() => CF.db().bookings.length) > 200, 'staff
 await adm.waitForTimeout(2500); ok(!/New data/.test(await txt('#toast', adm)), 'signing in does not announce new data');
 
 // public pages: no crews, no customers, no job counts
-await p.goto(B, { waitUntil: 'load' }); await p.waitForSelector('#rows .srow'); ok((await p.locator('#rows .srow').count()) === 8 && /hours/.test(await txt('#rows')), 'grid of 8 services with hours');
+await p.goto(B, { waitUntil: 'load' }); await p.waitForSelector('#rows .srow'); ok((await p.locator('#rows .srow').count()) === 9 && /hours/.test(await txt('#rows')), 'grid of 9 services with hours');
 await p.waitForFunction(() => /\d{2}:\d{2}/.test(document.querySelector('#nextT').textContent)); ok(true, 'next free time ' + await txt('#nextT'));
 ok(await p.evaluate(() => { const d = CF.db(); return !d.customers.length && !d.bookings.length && !d.teams && !!d.slotFull; }), 'visitors get no customers, bookings or crews');
 const anonKey = await p.evaluate(() => CF_CONFIG.supabaseAnonKey), get = q => fetch(API + '/rest/v1/' + q, { headers: { apikey: anonKey, Authorization: 'Bearer ' + anonKey } }).then(r => r.status);
@@ -49,6 +49,7 @@ await p.click('#fu button[type=submit]'); await p.waitForSelector('#signedAs:not
 // the office closes that time: the open form hears it
 await adm.evaluate(([d, s]) => CF.api.setBlock(d, s, true, 'Live test'), picked); await p.waitForSelector('#err1:not([hidden])', { timeout: 12000 }).then(() => ok(true, 'a time closed in the admin reaches the open booking form live'), () => ok(false, 'closing did not reach the form'));
 await adm.evaluate(([d, s]) => CF.api.setBlock(d, s, false), picked); await p.waitForFunction(([d, s]) => CF.slotState(d, s).k === 'open', picked, { timeout: 12000 }); await p.locator('#calPick .tm[data-s="' + picked[1] + '"]').click(); await p.click('#next');
+await p.waitForSelector('#bankBox:not([hidden])'); ok(/\d{10,}/.test(await txt('#bankBox')) && !/send you our bank details/.test(await txt('#bankBox')), 'bank transfer shows the account number');
 await p.setInputFiles('[name=slip]', { name: 'slip.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
 await p.click('#next'); await p.waitForSelector('.done-box .num', { timeout: 20000 }); const num = (await txt('.done-box .num')).trim(); ok(/^CF-\d+$/.test(num), 'request sent: ' + num);
 await adm.waitForFunction(n => !!CF.booking(n), num, { timeout: 12000 }).then(() => ok(true, 'admin gets it live'), () => ok(false, 'admin did not get it'));

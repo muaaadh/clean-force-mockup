@@ -136,5 +136,21 @@ await step('feedback 28 Nov', async () => {
   ok((await p.textContent('#addonPick output')) === '2' && +(await p.textContent('#sTot')).replace(/\D/g, '') === base + 200, 'and one less takes 100 off');
   await p.close();
 });
+await step('feedback 2 Dec', async () => {
+  const p = await ctx.newPage(); p.setDefaultTimeout(6000); p.on('pageerror', e => errs.push(e.message));
+  // closed on Fridays: every time of the next Friday is shut, and says why
+  await p.goto(B + 'schedule.html', { waitUntil: 'load' }); await p.waitForSelector('#sched .day');
+  const fri = await p.evaluate(() => { let d = CF.addDays(CF.today(), 1); while (!CF.isFriday(d)) d = CF.addDays(d, 1); return { d, day: CF.dayState(d), slots: CF_DATA.slots.map(s => CF.slotState(d, s)) }; });
+  ok(fri.day === 'closed' && fri.slots.every(s => s.k === 'closed' && s.t === 'Closed on Fridays'), 'Fridays are closed all day: ' + fri.d + ' ' + fri.day);
+  ok(await p.evaluate(() => CF.problem({ code: 'friday' })) === 'We are closed on Fridays. Pick another day.', 'a Friday booking is refused with "closed on Fridays"');
+  // AC service: the flyer's seven jobs and prices
+  await p.goto(B + 'book.html?service=ac', { waitUntil: 'load' }); await p.waitForSelector('#optPick input');
+  const ac = await p.$$eval('#optPick label', x => x.map(y => y.querySelector('b').textContent + ' ' + y.querySelector('small').textContent.split('·')[0].trim()).join(' | '));
+  ok(ac === 'Full service 800 MVR | Indoor unit service 600 MVR | Gas filling, half 400 MVR | Gas filling, full 800 MVR | Water leakage fixing 300 MVR | Installation 800 MVR | Relocation 1,000 MVR', 'AC service lists the flyer prices: ' + ac);
+  ok(/AC service/i.test(await p.textContent('#scopeBox summary')), 'AC service has its what’s included list');
+  await p.goto(B + 'index.html', { waitUntil: 'load' }); await p.waitForSelector('#rows .srow');
+  ok(/AC service/.test(await p.textContent('#rows')), 'the home page lists AC service');
+  await p.close();
+});
 console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'no page errors'); if (errs.length) process.exitCode = 1;
 console.log(`${eng}: ${pass} passed, ${failN} failed`); await b.close();

@@ -73,7 +73,7 @@ begin
   perform t.expect_denied('select public.slot_problem(current_date, ''09:00'')');
   perform t.expect_denied('select public.link_me()');
   perform t.expect_denied('select 1 from private.app_settings');
-  select count(*) into n from public.service_options; if n <> 36 then raise exception 'FAIL: anon sees % service options', n; end if;
+  select count(*) into n from public.service_options; if n <> 43 then raise exception 'FAIL: anon sees % service options', n; end if;
   select count(*) into n from public.settings; if n <> 1 then raise exception 'FAIL: anon settings'; end if;
   -- closed days are public, but only date, slot and note
   select count(*) into n from (select date, slot, note from public.blocks) x; if n <> 2 then raise exception 'FAIL: anon sees % blocks', n; end if;
@@ -177,7 +177,7 @@ begin
   insert into public.blocks (date, slot, note) values (d, '', 'Holiday'), (d2, '14:00', 'Training'), (fri, '', 'Closed');
   if public.slot_problem(d, '09:00') <> 'closed' or public.slot_problem(d, '16:00') <> 'closed' then raise exception 'FAIL: closed day'; end if;
   if public.slot_problem(d2, '14:00') <> 'closed' or public.slot_problem(d2, '09:00') <> '' then raise exception 'FAIL: closed slot'; end if;
-  if public.slot_problem(fri, '09:00') <> 'friday' or public.slot_problem(fri, '14:00') <> 'closed' then raise exception 'FAIL: friday comes before closed'; end if;
+  if public.slot_problem(fri, '09:00') <> 'friday' or public.slot_problem(fri, '19:00') <> 'friday' then raise exception 'FAIL: closed on Fridays, and friday comes before closed'; end if;
   -- closed comes before full
   for n in 1..4 loop
     insert into public.bookings (customer_id, service, option, price, date, slot, area, address, status)

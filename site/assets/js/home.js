@@ -65,7 +65,7 @@
 
     // price picker
     var st = { s: 'deep', o: '2br', add: [] };
-    var NAMES = { home: 'Home', deep: 'Deep', move: 'Move out', sofa: 'Sofa', bath: 'Bathroom', monthly: 'Monthly', office: 'Business', mattress: 'Mattress' };
+    var NAMES = { home: 'Home', deep: 'Deep', move: 'Move out', sofa: 'Sofa', bath: 'Bathroom', monthly: 'Monthly', office: 'Business', mattress: 'Mattress', ac: 'AC' };
     var can = D.services.filter(function (s) { return CF.fromPrice(s.id, db); });
     if (can.length && !CF.fromPrice(st.s, db)) st.s = can[0].id;
     $('#cSvc').innerHTML = can.map(function (s) { return '<button type="button" data-s="' + s.id + '" aria-pressed="' + (s.id === st.s) + '">' + CF.ico(s.id) + (NAMES[s.id] || s.name) + '</button>'; }).join('');
@@ -113,11 +113,14 @@
     }
     function live() {
       var now = CF.mvNow(), h = now.getHours() + now.getMinutes() / 60, t = CF.today();
-      var startH = CF.isFriday(t) ? 14 : 9, open = h >= startH && h < 21; // first window 9 am (2 pm on Fridays), the last ends 9 pm
+      // first window 9 am, the last ends 9 pm; closed on Fridays (fridayFrom '24:00'), or open from 2 pm if fridayFrom is '14:00'
+      var shut = D.fridayFrom >= '24:00', fri = CF.isFriday(t), friNext = CF.isFriday(CF.addDays(t, 1));
+      var startH = fri ? (shut ? 99 : 14) : 9, open = h >= startH && h < 21;
       var T, S;
       if (open) { T = 'Out cleaning now'; S = 'Until 9 pm today'; }
+      else if (fri && shut) { T = 'Closed on Fridays'; S = 'Out again tomorrow at 9 am'; }
       else if (h < startH) { T = 'Out from ' + (startH === 9 ? '9\u00a0am' : '2\u00a0pm'); S = 'Booking online is open'; }
-      else { T = 'Done for today'; S = 'Out again tomorrow at ' + (CF.isFriday(CF.addDays(t, 1)) ? '2 pm' : '9 am'); }
+      else { T = 'Done for today'; S = friNext ? (shut ? 'Closed tomorrow, Friday. Back on Saturday at 9 am' : 'Out again tomorrow at 2 pm') : 'Out again tomorrow at 9 am'; }
       [['#liveDot', '#liveT', '#liveS'], ['#ctaDot', '#ctaT', '#ctaS']].forEach(function (ids) {
         $(ids[0]).classList.toggle('off', !open); $(ids[1]).textContent = T; $(ids[2]).textContent = S;
       });

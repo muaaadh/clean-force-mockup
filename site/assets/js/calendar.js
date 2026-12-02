@@ -21,7 +21,7 @@
     if (date <= t) return { k: 'past', t: date === t ? 'Today' : 'Past' };
     if (date > CF.addDays(t, D.bookAhead)) return { k: 'past', t: 'Not open yet' };
     var why = CF.slotProblem(date, slot, selfId, db);
-    if (why === 'friday') return { k: 'closed', t: 'Friday prayer' };
+    if (why === 'friday') return { k: 'closed', t: window.CF_DATA.fridayFrom >= '24:00' ? 'Closed on Fridays' : 'Friday prayer' };
     if (why === 'closed') return { k: 'closed', t: 'Closed' };
     if (why === 'full') return { k: 'full', t: 'Booked' };
     return { k: 'open', t: 'Open' };
