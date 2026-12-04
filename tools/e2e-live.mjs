@@ -28,7 +28,7 @@ await adm.waitForTimeout(2500); ok(!/New data/.test(await txt('#toast', adm)), '
 // public pages: no crews, no customers, no job counts
 await p.goto(B, { waitUntil: 'load' }); await p.waitForSelector('#rows .srow'); ok((await p.locator('#rows .srow').count()) === 9 && /hours/.test(await txt('#rows')), 'grid of 9 services with hours');
 await p.waitForFunction(() => /\d{2}:\d{2}/.test(document.querySelector('#nextT').textContent)); ok(true, 'next free time ' + await txt('#nextT'));
-ok(await p.evaluate(() => { const d = CF.db(); return !d.customers.length && !d.bookings.length && !d.teams && !!d.slotFull; }), 'visitors get no customers, bookings or crews');
+ok(await p.evaluate(() => { const d = CF.db(); return !d.customers.length && !d.bookings.length && !d.teams && !!d.slotFit; }), 'visitors get no customers, bookings or crews');
 const anonKey = await p.evaluate(() => CF_CONFIG.supabaseAnonKey), get = q => fetch(API + '/rest/v1/' + q, { headers: { apikey: anonKey, Authorization: 'Bearer ' + anonKey } }).then(r => r.status);
 ok((await get('teams?select=*')) >= 400 && (await get('rpc/slot_counts?p_from=2026-11-24&p_to=2026-12-01')) >= 400 && (await get('expenses?select=*')) >= 400, 'crews, job counts and expenses are closed to the public');
 ok((await fetch(API + '/rest/v1/rpc/create_booking', { method: 'POST', headers: { apikey: anonKey, Authorization: 'Bearer ' + anonKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_phone: PHONE, p_name: 'Live Test', p_area: 'male', p_address: 'x', p_service: 'home', p_option: '1br', p_date: new Date(Date.now() + 25 * 864e5).toISOString().slice(0, 10), p_slot: '16:00', p_email: 'live.anon@example.com' }) }).then(r => r.text())).includes('sign_in'), 'the database refuses a booking without a login');
@@ -42,7 +42,11 @@ await pub.goto(B + 'book.html?service=sofa', { waitUntil: 'load' }); await pub.w
 // sign up from the booking page, then book
 await p.goto(B + 'services.html', { waitUntil: 'load' }); await p.waitForSelector('#sofa .m'); ok((await p.$$eval('#sofa .pl .m', m => m.map(x => x.firstChild.textContent).join('|'))) === '700 MVR|900 MVR|1,150 MVR|1,400 MVR|1,650 MVR|1,900 MVR', 'sofa prices are the flyer, no login');
 await p.goto(B + 'book.html?service=sofa&option=7s', { waitUntil: 'load' }); await p.waitForSelector('#svcPick .box'); ok((await txt('#sTot')).includes('1,650'), 'booking shows 1,650 before login');
-await p.click('#next'); await p.click('#calPick .cal-nav.nx'); for (let i = 0; i < 6; i++) { await p.locator('#calPick .day:is(.d-open,.d-some)').nth(i + 2).click(); if (await p.locator('#calPick ' + freeTime).count()) break; } await p.locator('#calPick ' + freeTime).first().click();
+await p.click('#next'); await p.click('#calPick .cal-nav.nx');
+// the next month may hold only a day or two of the 30 day window (and Fridays are closed): then stay in this month, latest days first
+if ((await p.locator('#calPick .day:is(.d-open,.d-some)').count()) < 3) await p.click('#calPick .cal-nav[data-m="-1"]');
+const nDays = await p.locator('#calPick .day:is(.d-open,.d-some)').count();
+for (let i = 0; i < Math.min(6, nDays); i++) { await p.locator('#calPick .day:is(.d-open,.d-some)').nth(nDays - 1 - i).click(); if (await p.locator('#calPick ' + freeTime).count()) break; } await p.locator('#calPick ' + freeTime).first().click();
 const picked = await p.evaluate(() => [document.querySelector('#calPick .day.on').dataset.d, document.querySelector('#calPick .tm.on').dataset.s]); await p.click('#next'); await p.waitForSelector('#f1'); ok((await txt('#acct')).includes('Sign in to book'), 'asks to sign in at the end');
 await p.click('[data-tab=up]'); await p.click('#fu .kind label:has(input[value=business])'); for (const [k, v] of [['name', 'Live Test Lodge'], ['contact', 'Mariyam'], ['email', EM], ['phone', PHONE], ['address', 'Test, please ignore'], ['pass', PW]]) await p.fill('#fu [name=' + k + ']', v);
 await p.click('#fu button[type=submit]'); await p.waitForSelector('#signedAs:not([hidden])', { timeout: 20000 }); ok((await txt('#sTot')).includes('1,650') && (await txt('#sList')).includes(picked[1]), 'signed up, clean and time kept');

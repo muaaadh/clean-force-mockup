@@ -85,10 +85,12 @@ end $$;
 rollback;
 
 begin;
+-- many crews while this block piles bookings on one day; the rule itself is tested below with the usual four
+insert into public.teams (id, name) select 'TX' || g, 'Extra ' || g from generate_series(1, 12) g;
 set local role anon;
 select set_config('request.jwt.claims', '{"role":"anon"}', true);
 do $$
-declare d date := t.not_friday(public.mv_today() + 16); j json; n int; v_new text;
+declare d date := t.not_friday(public.mv_today() + 16); d2 date := t.not_friday(public.mv_today() + 20); j json; n int; v_new text; v_id text;
 begin
   -- staff-only arguments are ignored for anon: price comes from the list, no team, source web; the EMAIL finds the customer
   j := public.create_booking('+960 777-1234', 'Aishath Shifa', 'hulhumale2', 'Hiya Tower 7, Flat 12-04', 'home', '2br',
@@ -156,16 +158,55 @@ begin
   perform t.expect_code(format($q$select t.web(%L, '08:00')$q$, d), 'invalid'); -- not one of the windows (no 8 am start)
   perform t.expect_code(format($q$select public.create_booking('7771234','A','male','x','home','1br','{sauna}',%L,'09:00', p_email => 'g@example.org')$q$, d), 'invalid');
 
-  -- four teams = four jobs per slot
-  for n in 1..4 loop
-    perform t.web(d, '11:00', 'guest' || n || '@example.org', '91000' || lpad(n::text, 2, '0'), 'Guest ' || n);
+  -- durations and the 1 hour gap (20261203140000_durations.sql): a job keeps a crew from its start until its time and the gap
+  -- have passed; a start time is free only while a crew is free for that whole stretch. Four crews, an empty day d2
+  perform set_config('role', 'postgres', true);
+  update public.teams set active = false where id like 'TX%';
+  update public.bookings set status = 'cancelled' where date = d2; delete from public.blocks where date = d2;
+  if (select minutes from public.service_options where service_id = 'home' and id = '1br') <> 180
+     or (select minutes from public.service_options where service_id = 'home' and id = '3br') <> 300 or (select gap_minutes from public.settings) <> 60 then
+    raise exception 'FAIL: durations 1 room 3 h, 3 rooms 5 h, gap 1 h'; end if;
+  perform set_config('role', 'anon', true);
+  for n in 1..3 loop
+    perform t.web(d2, '11:00', 'guest' || n || '@example.org', '91000' || lpad(n::text, 2, '0'), 'Guest ' || n);
   end loop;
-  perform t.expect_code(format($q$select t.web(%L, '11:00', 'late@example.org')$q$, d), 'full');
-  select x.n into n from public.slot_counts(d, d) x where x.slot = '11:00';
-  if n <> 4 then raise exception 'FAIL: slot_counts says % for 11:00', n; end if;
-  select count(*) into n from public.slot_counts(public.mv_today(), public.mv_today() + 30);
-  if n < 10 then raise exception 'FAIL: slot_counts range returned % rows', n; end if;
-  raise notice 'ok  anon booking: email finds the customer (fills blanks only), email required, new email = new customer, list price, Friday/past/invalid/full rejected';
+  -- a request waiting for approval counts: the fourth crew is the last one
+  j := t.web(d2, '11:00', 'guest4@example.org', '9100004', 'Guest 4'); v_id := j->>'id';
+  if j->>'status' <> 'booked' or (j->>'minutes')::int <> 180 then raise exception 'FAIL: booking minutes %', j; end if;
+  perform t.expect_code(format($q$select t.web(%L, '11:00', 'late@example.org')$q$, d2), 'full');
+  -- 11:00 + 3 h + 1 h gap = 15:00: 14:00 is blocked, 16:00 is free
+  perform t.expect_code(format($q$select t.web(%L, '14:00', 'late@example.org')$q$, d2), 'full');
+  -- before them: 09:00 takes a job of up to 1 hour (it ends 10:00, its gap ends 11:00), nothing longer
+  perform t.expect_code(format($q$select public.create_booking(p_phone => '9100009', p_name => 'G', p_area => 'male', p_address => 'x', p_service => 'sofa', p_option => '3s', p_date => %L, p_slot => '09:00', p_email => 'late@example.org')$q$, d2), 'full');
+  select array_agg(x.slot || '=' || x.fit order by x.slot) into v_new from public.slot_full(d2, d2) x;
+  if v_new::text <> '{09:00=60,11:00=0,14:00=0}' then raise exception 'FAIL: slot_full says %', v_new; end if;
+  j := public.create_booking(p_phone => '9100009', p_name => 'G', p_area => 'male', p_address => 'x', p_service => 'mattress', p_option => 'm1', p_date => d2, p_slot => '09:00', p_email => 'late@example.org');
+  j := t.web(d2, '16:00', 'late@example.org');
+  -- the 16:00 job (to 20:00 with its gap) blocks 19:00 for one crew only
+  perform t.web(d2, '19:00', 'late2@example.org');
+  -- a cancelled job frees its crew straight away
+  perform set_config('role', 'postgres', true);
+  update public.bookings set status = 'cancelled' where id = v_id;
+  perform set_config('role', 'anon', true);
+  perform t.web(d2, '11:00', 'again@example.org');
+  perform t.expect_code(format($q$select t.web(%L, '11:00', 'late@example.org')$q$, d2), 'full');
+  -- with one crew, two jobs never meet: a 2 room clean at 09:00 (4 h, to 14:00 with the gap) leaves 14:00 and nothing before
+  perform set_config('role', 'postgres', true);
+  update public.teams set active = (id = (select min(id) from public.teams where id not like 'TX%'));
+  update public.bookings set status = 'cancelled' where date = d2;
+  if public.slot_problem(d2, '09:00', null, 240) <> '' then raise exception 'FAIL: empty day full'; end if;
+  insert into public.bookings (customer_id, service, option, price, date, slot, area, address, status, source)
+    values ('C100', 'home', '2br', 750, d2, '09:00', 'male', 'x', 'booked', 'web');
+  if public.slot_problem(d2, '11:00', null, 60) <> 'full' or public.slot_problem(d2, '14:00', null, 300) <> ''
+     or public.slot_problem(d2, '11:00') <> 'full' then raise exception 'FAIL: one crew overlap'; end if;
+  -- and a later job reaches back: a 5 hour job at 11:00 would meet one at 16:00? 11:00 + 5 h + 1 h = 17:00, so yes
+  update public.bookings set status = 'cancelled' where date = d2;
+  insert into public.bookings (customer_id, service, option, price, date, slot, area, address, status, source)
+    values ('C100', 'home', '1br', 550, d2, '16:00', 'male', 'x', 'booked', 'web');
+  if public.slot_problem(d2, '11:00', null, 300) <> 'full' or public.slot_problem(d2, '11:00', null, 240) <> '' then raise exception 'FAIL: later job not seen'; end if;
+  update public.teams set active = true;
+  perform set_config('role', 'anon', true);
+  raise notice 'ok  anon booking: email finds the customer (fills blanks only), email required, new email = new customer, list price, Friday/past/invalid/full rejected, durations + 1 hour gap + crews decide free times';
 end $$;
 rollback;
 
@@ -365,8 +406,10 @@ begin
   end loop;
   perform set_config('role', 'authenticated', true);
   perform t.expect_code(format('select public.move_my_booking(%L, %L, %L)', v_up, d, '14:00'), 'full');
-  perform public.move_my_booking(v_up, d, '16:00');
-  perform public.move_my_booking(v_up, d, '16:00');  -- same slot again is fine
+  -- the 14:00 jobs keep their crews until 18:00 (3 hours and the 1 hour gap)
+  perform t.expect_code(format('select public.move_my_booking(%L, %L, %L)', v_up, d, '16:00'), 'full');
+  perform public.move_my_booking(v_up, d, '19:00');
+  perform public.move_my_booking(v_up, d, '19:00');  -- same slot again is fine
   raise notice 'ok  customer move respects capacity and ignores itself';
 end $$;
 rollback;

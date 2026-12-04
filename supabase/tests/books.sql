@@ -28,12 +28,18 @@ reset role;
 -- the seed gives C100 many open requests, all made "now": clear them so the 3 waiting / 6 a day caps do not apply here (hardening.sql tests those)
 update public.bookings set status = 'cancelled', created_at = now() - interval '2 days' where customer_id = 'C100' and status = 'booked';
 update public.bookings set created_at = now() - interval '2 days' where customer_id = 'C100';
+-- free times for a 3 hour job (durations and the 1 hour gap decide what is free; 20261203140000_durations.sql)
+create temp table bfree as select row_number() over (order by dd, s) as n, dd::date as d, s from generate_series(public.mv_today() + 2, public.mv_today() + 28, interval '1 day') dd,
+  unnest((select slots from public.settings)) s where public.slot_problem(dd::date, s, null, 180) = '';
+grant select on bfree to authenticated;
 set local role authenticated; select set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-0000-0000-00000000f002","email":"aishath@example.com"}', true);
-do $$ declare j json; begin
-  j := public.create_booking(p_phone => '7771234', p_name => 'X', p_area => 'male', p_address => 'x', p_service => 'deep', p_option => '1br', p_date => public.mv_today() + 15, p_slot => '16:00', p_email => 'aishath@example.com');
+do $$ declare j json; v_d date; v_s text; v_d2 date; v_s2 text; begin
+  select d, s into v_d, v_s from bfree order by n limit 1;
+  select d, s into v_d2, v_s2 from bfree where d <> v_d order by n limit 1;
+  j := public.create_booking(p_phone => '7771234', p_name => 'X', p_area => 'male', p_address => 'x', p_service => 'deep', p_option => '1br', p_date => v_d, p_slot => v_s, p_email => 'aishath@example.com');
   if j->>'customerId' <> 'C100' then raise exception 'FAIL own booking'; end if;
-  begin perform public.create_booking(p_phone => '7771234', p_name => 'X', p_area => 'male', p_address => 'x', p_service => 'home', p_option => '1br', p_date => public.mv_today() + 15, p_slot => '14:00', p_email => 'aishath@example.com'); raise exception 'FAIL booked an unpriced clean'; exception when others then if sqlerrm not like 'cf:invalid%' then raise; end if; end;
-  begin perform public.create_booking(p_phone => '7771234', p_name => 'X', p_area => 'male', p_address => 'x', p_service => 'office', p_option => 'o3', p_date => public.mv_today() + 15, p_slot => '14:00', p_email => 'aishath@example.com'); raise exception 'FAIL booked an old size'; exception when others then if sqlerrm not like 'cf:invalid%' then raise; end if; end;
+  begin perform public.create_booking(p_phone => '7771234', p_name => 'X', p_area => 'male', p_address => 'x', p_service => 'home', p_option => '1br', p_date => v_d2, p_slot => v_s2, p_email => 'aishath@example.com'); raise exception 'FAIL booked an unpriced clean'; exception when others then if sqlerrm not like 'cf:invalid%' then raise; end if; end;
+  begin perform public.create_booking(p_phone => '7771234', p_name => 'X', p_area => 'male', p_address => 'x', p_service => 'office', p_option => 'o3', p_date => v_d2, p_slot => v_s2, p_email => 'aishath@example.com'); raise exception 'FAIL booked an old size'; exception when others then if sqlerrm not like 'cf:invalid%' then raise; end if; end;
 end $$;
 do $$ begin
   if (select count(*) from public.expenses) + (select count(*) from public.documents) <> 0 then raise exception 'FAIL customer reads the books'; end if;

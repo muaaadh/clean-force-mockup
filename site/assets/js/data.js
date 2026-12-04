@@ -51,8 +51,13 @@ window.CF_DATA = {
     { id: 'ac', name: 'AC filter wash', price: 150 }
   ],
 
-  slots: ['09:00', '11:00', '14:00', '16:00', '19:00'], // start of each two hour window (slotHours)
-  slotHours: 2,
+  slots: ['09:00', '11:00', '14:00', '16:00', '19:00'], // the start times a customer can pick
+  slotHours: 2,        // only for a time shown without a clean (old bookings, emails before 3 Dec 2026)
+  // Booking clashes (client, 3 Dec 2026): a job keeps its crew for its minutes and then this gap; a time is free only while a crew is.
+  // A size's minutes are its most hours (h) unless the office changes them in the admin (Prices). The database holds the same
+  // (service_options.minutes, settings.gap_minutes; 20261203140000_durations.sql): change both together.
+  gap: 60,
+  defaultMinutes: 180, // times shown before a clean is picked (schedule page, home) are free for at least a 1 room clean
   fridayFrom: '24:00', // closed on Fridays (client, 2 Dec 2026); a time such as '14:00' would open Fridays from then
   bookAhead: 30,       // days ahead a customer can book online
 

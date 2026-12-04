@@ -12,8 +12,10 @@ insert into public.customers (id, name, email, phone, area, address, user_id) va
   ('CH2', 'Mariyam Real', null, '7300002', 'male', 'Real home', null),
   ('CH3', 'Busy Bee', 'busy@example.org', '7300003', 'male', 'Hive', '00000000-0000-0000-0000-0000000005e3');
 -- free times a customer may book (not closed, not full, not too early on a Friday)
-create temp table free as select row_number() over (order by dd, s) as n, dd::date, s from generate_series(public.mv_today() + 2, public.mv_today() + 28, interval '1 day') dd,
-  unnest((select slots from public.settings)) s where public.slot_problem(dd::date, s) = '' order by dd, s limit 20;
+-- one free time a day for a 5 hour job: jobs reserve their duration plus a 1 hour gap, so two on one day could clash
+create temp table free as select row_number() over (order by dd) as n, dd, s from (
+  select distinct on (dd) dd::date as dd, s from generate_series(public.mv_today() + 2, public.mv_today() + 28, interval '1 day') dd,
+    unnest((select slots from public.settings)) s where public.slot_problem(dd::date, s, null, 300) = '' order by dd, s) x order by dd limit 20;
 grant select on free to anon, authenticated;
 create temp table one as select b.id, c.phone from public.bookings b join public.customers c on c.id = b.customer_id where c.phone <> '7999999' limit 1;
 grant select on one to anon, authenticated;

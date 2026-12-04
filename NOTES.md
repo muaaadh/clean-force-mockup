@@ -4,16 +4,29 @@ Live: https://cleanforcemv.com (admin at `/admin/`), on the client's own Supabas
 
 Older demos, not updated since 26 Nov: the browser-only demo https://muaaadh.github.io/clean-force-mockup/ (repo muaaadh/clean-force-mockup holds the contents of `site/`) and the first Vercel + Supabase demo https://cleanforce-mv.vercel.app (muaaadh's accounts).
 
-## Status on 1 Dec 2026
+## Status on 3 Dec 2026
 
-- In use: 5 customers (4 with their own login), 8 bookings (5 deep cleaning, 3 sofa; 2 confirmed, 2 done, 4 cancelled), the latest made on 30 Nov
-- Live code = this folder: last deploy 28 Nov 17:50, all 10 migrations applied (last `20261128140000_mattress_chairs.sql`), functions `account` and `notify` deployed
-- Still not set: bank account, email sender (`MAIL_FROM`), region (Seoul)
-- Code on GitHub from 1 Dec: `muaaadh/clean-force-mockup`, branch `main` (public; the old GitHub Pages demo at the repo root is gone). Work in a clone outside OneDrive; the raw client videos, photos and `demo code/` stay on OneDrive only
+- In use: 14 customers, 18 bookings
+- Live: deployed 3 Dec from the new MacBook Pro (`~/Code/clean-force-mockup`), all 12 migrations applied (last `20261203140000_durations.sql`), `notify` deployed 3 Dec (finish times in emails), `account` unchanged since 28 Nov. GitHub `main` has everything that is live (pushed 4 Dec)
+- One active crew on live, so one job at a time (v15)
+- Bank account for transfers is set (see v14). Still not set: email sender (`MAIL_FROM`), region (Seoul)
+- Code on GitHub from 1 Dec: `muaaadh/clean-force-mockup`, branch `main` (public; the old GitHub Pages demo at the repo root is gone). Work in a clone outside OneDrive; the raw client videos, photos and `demo code/` stay on OneDrive only. The code in the OneDrive folder is older than GitHub
+- The new MacBook's Keychain has `cleanforce-supabase`, `cleanforce-vercel` and `cleanforce-staff`. The Vercel token, the Supabase token and the admin password were pasted in chat on 3 Dec: replace them (and revoke the old Mac's tokens)
 
-## v14 (2026-12-03, client requests of 2 Dec: bank account, closed on Fridays, AC service) — in the code, not live yet
+## v15 (2026-12-03, client request "URGENT – booking clashes"), live on 3 Dec
 
-- Waiting for the new laptop's setup (tools and new tokens, see `CLAUDE.md`): then tests, `supabase db push`, the bank update below, deploy, live test, push to GitHub
+- The client: customers could book before the previous clean was finished. Now every job keeps its crew for its time and then a 1 hour gap. A start time is offered (and accepted) only while a crew is free for that whole stretch. Requests still waiting for approval count. Several jobs at once only when there are crews for them
+- Times, from the client's table: 1 room 3 hours, 2 rooms 4, 3 rooms 5 (home, deep, move out, monthly). Every other size takes its most hours from `data.js` (sofa 1.5 to 3.5, mattress and rugs 1 to 2, bathrooms 1 to 3, offices 2 to 6, AC 1 to 4). The office changes any of them, and the gap, in the admin under Prices (column "Time (hours)" and "Gap after every job")
+- Database (`20261203140000_durations.sql`): `service_options.minutes`, `settings.gap_minutes`, `bookings.minutes` (a booking keeps the time it was made with; a trigger fills it). `slot_fit(date, slot)` = the longest job that can start then; `slot_problem` and `slot_full` use it. `create_booking` and `move_my_booking` check again under a lock per day, so two people cannot take the last crew together. `slot_full` now returns `fit` per start time (only for days with jobs) and never how many crews or jobs. `set_durations(map, gap)` for staff
+- Website: the booking calendar uses the chosen size: only times that fit are open, and each shows its finish ("14:00 – 19:00"). Changing the size drops a time that no longer fits. My bookings, tracking and emails show start and finish. "Change time" asks for times as if the visit were not there. The schedule page and the home page show times free for a 1 room clean (`defaultMinutes: 180`)
+- Admin: the job drawer says when the job ends and when the crew is free again, and warns when every crew is busy then or the crew has another job (staff may still save). The same warnings when booking by phone and when dragging a job on the week board
+- No finish time limit: a 19:00 start may run late (a 2 room clean at 19:00 ends 23:00). Ask the client whether jobs must end by 21:00
+- Clashes already booked before the change (one crew): 3 Dec 14:00 monthly 1 room, 16:00 deep 2 rooms and 19:00 deep 2 rooms overlap. Staff sort those out by hand
+- Tests: database (durations, gap, waiting requests, crews, cancel frees the time, a later job blocks a long one before it, moves), driver 17, bugs 39 (clash rule, calendar finish times, drawer warning, Prices times), live 48
+
+## v14 (2026-12-03, client requests of 2 Dec: bank account, closed on Fridays, AC service), live on 3 Dec
+
+- Live test 48 in both browsers (it now checks that bank transfer shows an account number). The demo and live booking tests no longer need two free days in the next month: in December the 30 day window reaches only 1 and 2 Jan, and 1 Jan is a Friday
 - Bank account for transfers, from the client: MVR account 7770000259871, name "BuyHub.Mv". Set on the live database (not a migration): `bash tools/live/sql.sh --write "update public.settings set bank_name = 'Bank of Maldives (MVR)', bank_account = '7770000259871', bank_holder = 'BuyHub.Mv'"`. The bank is assumed from the 13-digit 7770 number. The account name is not Clean Force: confirm with the client by phone before customers send money to it
 - Closed on Fridays: `fridayFrom: '24:00'` in `data.js` and `friday_from = '24:00'` in the database (migration `20261203120000_friday_ac.sql`). Every Friday time shows "Closed on Fridays"; a Friday booking is refused with "We are closed on Fridays"; the home page status says so; opening hours read "9 am to 9 pm, closed on Fridays". To open Fridays from 2 pm again, set both to '14:00'
 - AC service (`ac`), from the client's flyer, per AC unit: full service 800, indoor unit service 600, gas filling half 400, full 800, water leakage fixing 300, installation 800, relocation 1,000 MVR. More units go in the booking note. Card photo cropped from the flyer (`assets/img/ac-service.jpg`). Hours and the what's included list are placeholders. The client said AC starts "within a few days": bookings can come in before then
@@ -22,6 +35,7 @@ Older demos, not updated since 26 Nov: the browser-only demo https://muaaadh.git
 ## Open: waiting on the client (28 Nov 2026)
 
 - Bank account: given on 2 Dec (see v14); to set live and to confirm the account name "BuyHub.Mv"
+- Times per job (v15): the client's table covers apartments; confirm sofa, mattress, bathroom, office and AC times, and whether jobs must end by 21:00
 - AC service: hours per job, the what's included list, whether more units cost the same per unit, and when to start taking bookings
 - Email: verify cleanforcemv.com in Resend and make a new sending key. Then booking emails and emailed sign in codes go on (`DEPLOY.md`, steps 2 and 3)
 - Database region: the project is in Seoul, far from Malé. Mumbai or Singapore is the next speed gain: a new project, rebuilt from the migrations, the two real accounts sign up again

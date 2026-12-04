@@ -16,7 +16,7 @@ window.CF_SUPABASE_DRIVER = function (CF, CONF, D) {
   var sb = window.supabase.createClient(CONF.supabaseUrl, CONF.supabaseAnonKey, {
     auth: { persistSession: true, autoRefreshToken: true, storageKey: isAdmin ? 'cleanforce.staff.auth' : 'cleanforce.auth' }
   });
-  var BCOLS = 'id,customer_id,service,option,addons,price,date,slot,area,address,status,team,method,source,created,notes,slip_path';
+  var BCOLS = 'id,customer_id,service,option,addons,price,date,slot,minutes,area,address,status,team,method,source,created,notes,slip_path';
   var CCOLS = 'id,name,email,phone,area,address,business,contact,since,notes,user_id';
   var PCOLS = 'id,booking_id,amt,paid_on,method';
   var DCOLS = 'id,kind,customer_id,booking_id,name,email,phone,address,date,due,items,discount,notes,status,paid_on,method', ECOLS = 'id,date,category,vendor,note,amt,method';
@@ -26,7 +26,7 @@ window.CF_SUPABASE_DRIVER = function (CF, CONF, D) {
   var snap = empty(), scopeNow = 'public', me = null, staffRow = null, sessEmail = '';
   var fns = [], channel = null, reloadT = null, quietUntil = 0;
 
-  function empty() { return { customers: [], bookings: [], prices: {}, blocks: [], docs: [], expenses: [], slotFull: {} }; }
+  function empty() { return { customers: [], bookings: [], prices: {}, blocks: [], docs: [], expenses: [], slotFit: {} }; }
 
   /* ---------- errors ---------- */
   function fail(e) {
@@ -52,7 +52,7 @@ window.CF_SUPABASE_DRIVER = function (CF, CONF, D) {
   function mapB(r, pays) {
     return {
       id: r.id, customerId: r.customer_id, service: r.service, option: r.option, addons: r.addons || [], price: r.price,
-      date: r.date, slot: r.slot, area: r.area, address: r.address, status: r.status, team: r.team || '', method: r.method,
+      date: r.date, slot: r.slot, minutes: r.minutes || 0, area: r.area, address: r.address, status: r.status, team: r.team || '', method: r.method,
       payments: pays || [], source: r.source, created: r.created, notes: r.notes || '', slip: !!r.slip_path
     };
   }
@@ -95,11 +95,20 @@ window.CF_SUPABASE_DRIVER = function (CF, CONF, D) {
     return page(0);
   }
   function loadPrices() {
-    return q(sb.from('price_overrides').select('service_id,option_id,price')).then(function (rows) {
+    return Promise.all([q(sb.from('price_overrides').select('service_id,option_id,price')), loadDurations()]).then(function (r) {
       var m = {};
-      (rows || []).forEach(function (r) { (m[r.service_id] = m[r.service_id] || {})[r.option_id] = r.price; });
+      (r[0] || []).forEach(function (x) { (m[x.service_id] = m[x.service_id] || {})[x.option_id] = x.price; });
       snap.prices = m;
     });
+  }
+  // how long each size keeps a crew, and the gap after every job (the office changes them in the admin)
+  function loadDurations() {
+    return Promise.all([q(sb.from('service_options').select('service_id,id,minutes')), q(sb.from('settings').select('gap_minutes'))]).then(function (r) {
+      var m = {};
+      (r[0] || []).forEach(function (x) { if (x.minutes) (m[x.service_id] = m[x.service_id] || {})[x.id] = x.minutes; });
+      snap.minutes = m;
+      if (r[1] && r[1][0] && r[1][0].gap_minutes != null) snap.gap = r[1][0].gap_minutes;
+    }, function () { /* the list in data.js */ });
   }
   // phone and bank details: the office's own settings win over the sample ones in data.js
   function loadOffice() {
@@ -108,11 +117,13 @@ window.CF_SUPABASE_DRIVER = function (CF, CONF, D) {
       D.bank = { name: s && s.bank_name || '', account: s && s.bank_account || '', holder: s && s.bank_holder || 'Clean Force' };
     }, function () { D.bank = { name: '', account: '', holder: 'Clean Force' }; }); // never show made-up bank details
   }
-  // which times are taken; the page never learns how many crews or jobs there are
+  // how long a job could be at each start time on days with jobs; the page never learns how many crews or jobs there are.
+  // without: a booking the customer is moving, left out (CF.api.freeTimes)
+  var without = '';
   function loadSlots() {
-    var t = CF.today();
-    return rpc('slot_full', { p_from: t, p_to: CF.addDays(t, D.bookAhead || 30) }).then(function (rows) {
-      var m = {}; (rows || []).forEach(function (r) { m[r.date + ' ' + r.slot] = 1; }); snap.slotFull = m;
+    var t = CF.today(), ex = without;
+    return rpc('slot_full', { p_from: t, p_to: CF.addDays(t, D.bookAhead || 30), p_exclude: ex || null }).then(function (rows) {
+      var m = {}; (rows || []).forEach(function (r) { m[r.date + ' ' + r.slot] = r.fit; }); snap.slotFit = m; snap.slotFitWithout = ex;
     });
   }
   function loadBlocks() {
@@ -133,7 +144,7 @@ window.CF_SUPABASE_DRIVER = function (CF, CONF, D) {
       var pays = groupPays(r[2]);
       snap.customers = r[0].map(mapC);
       snap.bookings = r[1].map(function (b) { return mapB(b, pays[b.id]); });
-      delete snap.slotFull; // staff count slots from the full booking list
+      delete snap.slotFit; // staff work free times out from the full booking list
       sortSnap();
     });
   }
@@ -314,6 +325,16 @@ window.CF_SUPABASE_DRIVER = function (CF, CONF, D) {
     setPrices: function (map) {
       wrote();
       return rpc('set_prices', { p_map: map || {} }).then(loadPrices).then(function () { return snap.prices; });
+    },
+    setDurations: function (map, gap) {
+      if (!staffRow) return reject('not_found');
+      wrote();
+      return rpc('set_durations', { p_map: map || {}, p_gap: gap == null ? null : gap }).then(loadDurations).then(function () { return snap.minutes; });
+    },
+    freeTimes: function (id) {
+      if (!snap.slotFit) return Promise.resolve(); // staff see every booking
+      without = id || '';
+      return loadSlots().then(function () { fire(); }, function () { });
     },
 
     /* staff close or reopen a whole day (slot '') or one slot */
@@ -498,7 +519,7 @@ window.CF_SUPABASE_DRIVER = function (CF, CONF, D) {
   function fromJson(j) {
     return {
       id: j.id, customer_id: j.customerId, service: j.service, option: j.option, addons: j.addons, price: j.price, date: j.date,
-      slot: j.slot, area: j.area, address: j.address, status: j.status, team: j.team, method: j.method, source: j.source,
+      slot: j.slot, minutes: j.minutes, area: j.area, address: j.address, status: j.status, team: j.team, method: j.method, source: j.source,
       created: j.created, notes: j.notes, slip_path: j.slip ? 'pending/' : null
     };
   }

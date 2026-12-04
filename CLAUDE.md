@@ -37,7 +37,7 @@ E2E_DIR="$PW/tools" bash tools/e2e-live.sh [webkit]   # the live site: makes a r
 bash tools/live/sql.sh "select count(*) from public.bookings"   # read only SQL on the live database (--write to change data)
 ```
 
-Expected (3 Dec 2026, after v14): database all pass, driver 17, e2e 54, admin 103, PDF 13, bugs 32, live 48, in both browsers.
+Expected (3 Dec 2026, after v15): database all pass, driver 17, e2e 54, admin 103, PDF 13, bugs 39, live 48, in both browsers.
 
 Deploy (the user has asked for changes to go live once tested):
 
@@ -52,7 +52,7 @@ bash tools/deploy-vercel.sh                  # builds a temp copy: live config, 
 
 - `data.js` and the database must agree. Prices, sizes, extras, time windows (`slots`) and Friday start live in both. Change them with a new migration and in `data.js` together; the database checks every booking and works out the price itself.
 - Price 0 means "Ask for a price": shown, never bookable online.
-- Time windows: `slots` are window starts (09:00, 11:00, 14:00, 16:00, 19:00), `slotHours: 2` gives the end. Customers see "09:00 – 11:00" (`CF.slotLabel`).
+- Start times and clashes: `slots` are start times (09:00, 11:00, 14:00, 16:00, 19:00). A job keeps its crew for its minutes (`service_options.minutes`; in `data.js` the most of `h`, or the office's own from the admin) plus the gap (`gap`, `settings.gap_minutes`, 1 hour). A time is free only while fewer jobs than active crews overlap that stretch (`CF.slotFit` and the database's `slot_fit` must agree). Waiting requests count. Customers see start and finish (`CF.slotLabel(slot, minutes)`, `CF.bookingTime(b)`)
 - Closed on Fridays: `fridayFrom` / `friday_from` is '24:00', so no Friday time is open. A time such as '14:00' opens Fridays from then; change `data.js` and the database together.
 - Bank details live only in `public.settings` (set with `tools/live/sql.sh --write`), never in a migration or `data.js` (the demo's sample account there is for the tests).
 - `kinds` on a service: Businesses (`office`) asks Office / Restaurant / Commercial space and writes it in the booking notes; Mattress & rugs (`mattress`) uses the kind to pick which sizes show. Each kind has its own what's included list (`scope`).

@@ -148,7 +148,7 @@
     if (next) {
       var sv = CF.service(next.service), op = CF.option(next.service, next.option), idx = CF.stage(next);
       h += '<div class="visit"><div class="ic-side">' + CF.ico(next.service) + '</div><div class="bd"><small>Next visit &middot; ' + next.id + '</small>' +
-        '<h2 tabindex="-1" id="nextH">' + CF.relDay(next.date) + ', ' + CF.slotLabel(next.slot) + '</h2>' +
+        '<h2 tabindex="-1" id="nextH">' + CF.relDay(next.date) + ', ' + CF.bookingTime(next) + '</h2>' +
         '<p>' + esc(sv.name) + ', ' + esc(op.name.toLowerCase()) + ' &middot; ' + esc(next.address) + '</p>' +
         '<p>' + CF.hours(next.service, next.option) + ' &middot; ' + CF.money(next.price) + '</p>' +
         '<div class="dots5" aria-hidden="true">' + CF.STAGES.map(function (s, i) { return '<i class="' + (i <= idx ? 'ok' : '') + '"></i>'; }).join('') + '</div><span class="dots5-l">' + CF.stageName(next) + '</span>' +
@@ -185,7 +185,7 @@
     h += list.length ? list.map(function (b) {
       var s = CF.service(b.service), o = CF.option(b.service, b.option), due = CF.due(b);
       var badge = b.status === 'cancelled' ? '<span class="badge cancelled">Cancelled</span>' : !due && CF.paid(b) ? '<span class="badge paid">Paid</span>' : '<span class="badge ' + b.status + '">' + CF.stageName(b).split(',')[0] + '</span>';
-      return '<div class="hrow"><button aria-expanded="' + !!open[b.id] + '" data-act="row" data-id="' + b.id + '"><span class="d">' + CF.fmtDate(b.date) + '<small>' + CF.slotLabel(b.slot) + '</small></span>' +
+      return '<div class="hrow"><button aria-expanded="' + !!open[b.id] + '" data-act="row" data-id="' + b.id + '"><span class="d">' + CF.fmtDate(b.date) + '<small>' + CF.bookingTime(b) + '</small></span>' +
         '<span class="s"><b>' + esc(s.name) + '</b><small>' + esc(o.name) + ' &middot; ' + b.id + '</small></span><span class="bdg">' + badge + '</span><span class="m">' + CF.money(b.price) + '</span>' + CF.icon.chev + '</button>' +
         '<div class="exp" id="x' + b.id + '"' + (open[b.id] ? '' : ' hidden') + '></div></div>';
     }).join('') : '<p class="empty">' + (mine.length ? 'Nothing matches these filters.' : 'No bookings yet.') + '</p>';
@@ -248,15 +248,18 @@
       if (show && !x.firstChild) fillRow(b.id);
     }
     if (act === 'cancel') {
-      dialog('<div class="in-d"><h2>Cancel this visit?</h2><p class="muted">' + CF.relDay(b.date) + ', ' + CF.slotLabel(b.slot) + ' &middot; ' + b.id + '. Free up to a day before.</p><p class="err" id="dErr" hidden></p></div>' +
+      dialog('<div class="in-d"><h2>Cancel this visit?</h2><p class="muted">' + CF.relDay(b.date) + ', ' + CF.bookingTime(b) + ' &middot; ' + b.id + '. Free up to a day before.</p><p class="err" id="dErr" hidden></p></div>' +
         '<div class="foot"><button class="btn btn-line btn-sm plain" data-close>Keep it</button><button class="btn btn-navy btn-sm plain" id="dYes">Cancel visit</button></div>');
       $('#dYes').onclick = function () { this.disabled = true; CF.api.cancelMine(b.id).then(function () { dlg.close(); render(); focusNext(); }, function (x) { err($('#dErr'), CF.problem(x)); }); };
     }
     if (act === 'move') {
       var pick = { date: b.date, slot: b.slot };
-      dialog('<div class="in-d"><h2>Change time</h2><p class="muted" style="margin-bottom:14px">Now ' + CF.relDay(b.date) + ', ' + CF.slotLabel(b.slot) + '. Pick a new day and time.</p><div id="mvCal" class="cal-wrap in-dlg"></div><p class="err" id="dErr" hidden style="margin-top:12px"></p></div>' +
+      dialog('<div class="in-d"><h2>Change time</h2><p class="muted" style="margin-bottom:14px">Now ' + CF.relDay(b.date) + ', ' + CF.bookingTime(b) + '. Pick a new day and time.</p><div id="mvCal" class="cal-wrap in-dlg"></div><p class="err" id="dErr" hidden style="margin-top:12px"></p></div>' +
         '<div class="foot"><button class="btn btn-line btn-sm plain" type="button" data-close>Close</button><button class="btn btn-sm plain" type="button" id="dYes">Save</button></div>');
-      CF.calendar($('#mvCal'), { date: b.date, slot: b.slot, selfId: b.id, mine: [], onPick: function (d, s) { pick = { date: d, slot: s }; }, onDay: function (d) { pick = { date: d, slot: '' }; } });
+      // free times as if this visit were not there, for a clean as long as this one; back to normal when the dialog closes
+      var mv = CF.calendar($('#mvCal'), { date: b.date, slot: b.slot, selfId: b.id, minutes: CF.bookingMinutes(b), mine: [], onPick: function (d, s) { pick = { date: d, slot: s }; }, onDay: function (d) { pick = { date: d, slot: '' }; } });
+      CF.api.freeTimes(b.id).then(function () { if (dlg.open) mv.set(pick.date, pick.slot); });
+      dlg.addEventListener('close', function back() { dlg.removeEventListener('close', back); CF.api.freeTimes(); });
       $('#dYes').onclick = function () {
         if (!pick.slot) return err($('#dErr'), 'Pick a time.');
         if (pick.date === b.date && pick.slot === b.slot) { dlg.close(); return; }

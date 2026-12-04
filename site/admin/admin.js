@@ -148,8 +148,8 @@
   /* inline selects (team / status) */
   view.addEventListener('change', function (e) {
     var t = e.target; if (!t.dataset.set) return;
-    var patch = {}; patch[t.dataset.set] = t.value; var id = t.dataset.id, k = t.dataset.set;
-    act(CF.api.updateBooking(id, patch), id + ': ' + (k === 'team' ? (t.value ? CF.team(t.value).name : 'no crew') : CF.statusName(t.value)),
+    var patch = {}; patch[t.dataset.set] = t.value; var id = t.dataset.id, k = t.dataset.set, bk = CF.booking(id, db), cl = k === 'team' && t.value && bk ? clashText(bk, bk.date, bk.slot, t.value) : '';
+    act(CF.api.updateBooking(id, patch), id + ': ' + (k === 'team' ? (t.value ? CF.team(t.value).name : 'no crew') + (cl ? '. ' + cl : '') : CF.statusName(t.value)),
       function () { route(); focusFirst(['[data-set="' + k + '"][data-id="' + id + '"]']); });
   });
   view.addEventListener('click', function (e) {
@@ -719,7 +719,12 @@
   }
 
   /* ---------- SCHEDULE: start times down the side, 7 days across; book, move and close from here ---------- */
-  var WARN = { friday: 'Friday visits normally start at ' + D.fridayFrom, closed: 'That time is closed', full: 'Every crew is booked then' };
+  var WARN = { friday: D.fridayFrom >= '24:00' ? 'We are closed on Fridays' : 'Friday visits normally start at ' + D.fridayFrom, closed: 'That time is closed', full: 'Every crew is busy then (the job and the gap after it)' };
+  // a crew's other jobs that meet this one, for a warning: 'Crew 1 has CF-123456 09:00 – 13:00'
+  function clashText(b, date, slot, team) {
+    var x = CF.crewClash({ id: b.id, team: team == null ? b.team : team, service: b.service, option: b.option, minutes: b.minutes }, db, date, slot)[0];
+    return x ? CF.team(x.team, db).name + ' has ' + x.id + ' ' + CF.bookingTime(x, db) + (CF.gap(db) ? ' (and ' + CF.durText(CF.gap(db)) + ' after)' : '') : '';
+  }
   function crewTag(id) { var t = CF.team(id, db); return t ? (/\d+/.exec(t.name) || [t.name.charAt(0).toUpperCase()])[0] : '?'; }
   function when(d, sl) { return CF.fmtDate(d, true) + (sl ? ', ' + sl : ''); }
   function chip(b) {
@@ -763,9 +768,8 @@
     if (b.date === date && b.slot === slot) return;
     if (date < today) { toast('Pick today or a later day.'); return; }
     if (b.status === 'done') { toast(id + ' is done. Open it to change the date.'); return; }
-    var why = CF.slotProblem(date, slot, b.id, db), t = CF.team(b.team);
-    var clash = b.team && db.bookings.some(function (x) { return x.id !== b.id && x.date === date && x.slot === slot && x.team === b.team && x.status !== 'cancelled'; });
-    act(CF.api.updateBooking(id, { date: date, slot: slot }), id + ' moved to ' + when(date, slot) + (why ? '. ' + WARN[why] : clash ? '. ' + t.name + ' already has a job then' : ''),
+    var why = CF.slotProblem(date, slot, b.id, db, CF.bookingMinutes(b, db)), clash = clashText(b, date, slot);
+    act(CF.api.updateBooking(id, { date: date, slot: slot }), id + ' moved to ' + when(date, slot) + (why ? '. ' + WARN[why] : clash ? '. ' + clash : ''),
       function () { route(); focusFirst(['[data-open="' + id + '"]']); });
   }
   function setBlock(date, slot, closed, note) {
@@ -845,19 +849,28 @@
 
   /* ---------- PRICES ---------- */
   VIEWS.prices = function () {
-    view.innerHTML = '<div class="bar"><span class="muted">Change a price and save. The website uses it straight away. 0 means Ask for a price.</span><span class="grow"></span><button class="b" id="pReset">Back to list prices</button><button class="b b-pri" id="pSave">Save prices</button></div>' +
-      '<div class="card tw"><table class="ptable"><thead><tr><th>Service</th><th>Option</th><th class="r">List price</th><th class="r">Price now (MVR)</th></tr></thead><tbody>' +
+    view.innerHTML = '<div class="bar"><span class="muted">Change a price or a time and save. The website uses it straight away. 0 means Ask for a price.</span><span class="grow"></span><button class="b" id="pReset">Back to list prices</button><button class="b b-pri" id="pSave">Save</button></div>' +
+      '<div class="card" style="margin-bottom:14px"><label class="f" style="max-width:420px"><span>Gap after every job (minutes)</span><input type="number" id="pGap" min="0" max="240" step="15" value="' + CF.gap(db) + '"></label>' +
+      '<p class="small muted" style="margin-top:8px">A job keeps its crew for its time, then this gap. Customers only see start times when a crew is free for the whole clean. Jobs already booked keep their time.</p></div>' +
+      '<div class="card tw"><table class="ptable"><thead><tr><th>Service</th><th>Option</th><th class="r">List price</th><th class="r">Price now (MVR)</th><th class="r">Time (hours)</th></tr></thead><tbody>' +
       D.services.map(function (s) {
         return s.options.map(function (o, i) {
           return '<tr><td>' + (i ? '' : '<b>' + esc(s.name) + '</b>' + (s.monthly ? '<small>per month</small>' : '')) + '</td><td>' + esc(o.name) + '</td><td class="r muted">' + CF.priceText(o.price) + '</td>' +
-            '<td class="r"><input type="number" min="0" step="10" data-s="' + s.id + '" data-o="' + o.id + '" value="' + CF.price(s.id, o.id, db) + '" aria-label="' + esc(s.name + ', ' + o.name) + ' price"></td></tr>';
+            '<td class="r"><input type="number" min="0" step="10" data-s="' + s.id + '" data-o="' + o.id + '" value="' + CF.price(s.id, o.id, db) + '" aria-label="' + esc(s.name + ', ' + o.name) + ' price"></td>' +
+            '<td class="r"><input type="number" min="0.25" max="12" step="0.25" data-ms="' + s.id + '" data-mo="' + o.id + '" value="' + CF.minutes(s.id, o.id, db) / 60 + '" aria-label="' + esc(s.name + ', ' + o.name) + ' time in hours"></td></tr>';
         }).join('');
       }).join('') + '</tbody></table></div>';
-    $$('.ptable input', view).forEach(function (i) { i.addEventListener('input', function () { i.classList.toggle('changed', +i.value !== CF.price(i.dataset.s, i.dataset.o, db)); }); });
+    $$('.ptable input[data-s]', view).forEach(function (i) { i.addEventListener('input', function () { i.classList.toggle('changed', +i.value !== CF.price(i.dataset.s, i.dataset.o, db)); }); });
+    $$('.ptable input[data-ms]', view).forEach(function (i) { i.addEventListener('input', function () { i.classList.toggle('changed', Math.round(+i.value * 60) !== CF.minutes(i.dataset.ms, i.dataset.mo, db)); }); });
     $('#pSave').addEventListener('click', function () {
       load(); var map = JSON.parse(JSON.stringify(db.prices || {}));
-      $$('.ptable input', view).forEach(function (i) { if (i.value.trim() === '' || isNaN(+i.value) || +i.value < 0) return; var v = Math.round(+i.value); var list = CF.option(i.dataset.s, i.dataset.o).price; map[i.dataset.s] = map[i.dataset.s] || {}; if (v === list) delete map[i.dataset.s][i.dataset.o]; else map[i.dataset.s][i.dataset.o] = v; });
-      act(CF.api.setPrices(map), 'Prices saved. The website is updated.');
+      $$('.ptable input[data-s]', view).forEach(function (i) { if (i.value.trim() === '' || isNaN(+i.value) || +i.value < 0) return; var v = Math.round(+i.value); var list = CF.option(i.dataset.s, i.dataset.o).price; map[i.dataset.s] = map[i.dataset.s] || {}; if (v === list) delete map[i.dataset.s][i.dataset.o]; else map[i.dataset.s][i.dataset.o] = v; });
+      // times: every size, in minutes (15 minutes to 12 hours); the gap 0 to 4 hours
+      var mins = {}, bad = false;
+      $$('.ptable input[data-ms]', view).forEach(function (i) { var v = Math.round(+i.value * 60); if (!(v >= 15 && v <= 720)) { bad = true; return; } (mins[i.dataset.ms] = mins[i.dataset.ms] || {})[i.dataset.mo] = v; });
+      var gap = Math.round(+$('#pGap').value);
+      if (bad || !(gap >= 0 && gap <= 240)) { toast('Times are 0.25 to 12 hours, and the gap 0 to 240 minutes.'); return; }
+      act(CF.api.setPrices(map).then(function () { return CF.api.setDurations(mins, gap); }), 'Saved. The website is updated.', function () { route(); });
     });
     $('#pReset').addEventListener('click', function () { act(CF.api.setPrices({}), 'Prices back to the list'); });
   };
@@ -902,6 +915,7 @@
       '<label class="f"><span>Crew</span><select name="team"><option value="">No crew yet</option>' + crewOpts(b.team) + '</select></label>' +
       '<label class="f"><span>Date</span><input type="date" name="date" value="' + b.date + '"></label>' +
       '<label class="f"><span>Start</span><select name="slot">' + D.slots.map(function (s) { return '<option' + (s === b.slot ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></label>' +
+      '<p class="small muted full" id="bEnd"></p><p class="warnline full" id="bWarn" role="status" hidden></p>' +
       '<label class="f full"><span>Service</span><input value="' + esc(svcLine(b)) + (b.addons.length ? ' + ' + esc(CF.addonText(b.addons)) : '') + '" disabled></label>' +
       '<label class="f full"><span>Job notes</span><textarea name="notes">' + esc(b.notes || '') + '</textarea></label></div></div>' +
       '<div><p class="sec-t">Payment</p><div class="box">' +
@@ -922,6 +936,14 @@
       }, function () { /* no link: the text stays */ });
     }
     var f = $('#bf');
+    // when the job ends, and whether its time or its crew clash with another job (staff may still save)
+    var bm = CF.bookingMinutes(b, db), bWarn = function () {
+      $('#bEnd').textContent = 'Ends ' + CF.slotEnd(f.slot.value, bm) + ' (' + CF.durText(bm) + ')' + (CF.gap(db) ? '. The crew is free again at ' + CF.slotEnd(f.slot.value, bm + CF.gap(db)) + '.' : '.');
+      var d = f.date.value || b.date, why = f.status.value === 'cancelled' ? '' : CF.slotProblem(d, f.slot.value, b.id, db, bm), cl = f.status.value === 'cancelled' ? '' : clashText(b, d, f.slot.value, f.team.value), w = $('#bWarn');
+      w.textContent = why === 'full' || why === 'friday' ? WARN[why] + (cl ? '. ' + cl : '') + '.' : cl ? cl + '.' : '';
+      w.hidden = !w.textContent;
+    };
+    ['date', 'slot', 'team', 'status'].forEach(function (k) { f[k].addEventListener('change', bWarn); }); bWarn();
     $('#toCust').addEventListener('click', function () { closeDrawer(); location.hash = 'customer/' + c.id; });
     $('#cls').addEventListener('click', closeDrawer);
     // only what was changed here: a visit the customer moved or cancelled meanwhile must not be put back
@@ -982,11 +1004,12 @@
     f.service.addEventListener('change', opts); f.option.addEventListener('change', price); opts();
     /* staff may book a full or closed time; say so */
     var warn = function () {
-      var why = CF.slotProblem(f.date.value, f.slot.value, null, db), w = $('#slotWarn'), blk = CF.blocked(f.date.value, f.slot.value, db);
-      w.hidden = !why;
-      w.textContent = why ? (why === 'closed' ? 'Closed then' + (blk && blk.note ? ': ' + blk.note : '') : WARN[why]) + '. You can still book it.' : '';
+      var why = CF.slotProblem(f.date.value, f.slot.value, null, db, CF.minutes(f.service.value, f.option.value, db)), w = $('#slotWarn'), blk = CF.blocked(f.date.value, f.slot.value, db);
+      var cl = f.team.value ? clashText({ id: '', service: f.service.value, option: f.option.value }, f.date.value, f.slot.value, f.team.value) : '';
+      w.hidden = !why && !cl;
+      w.textContent = why || cl ? (why ? (why === 'closed' ? 'Closed then' + (blk && blk.note ? ': ' + blk.note : '') : WARN[why]) + '. ' : '') + (cl ? cl + '. ' : '') + 'You can still book it.' : '';
     };
-    f.date.addEventListener('change', warn); f.slot.addEventListener('change', warn); warn();
+    f.date.addEventListener('change', warn); f.slot.addEventListener('change', warn); f.service.addEventListener('change', warn); f.option.addEventListener('change', warn); f.team.addEventListener('change', warn); warn();
     var look = function (fill) {
       var typed = CF.validEmail(f.email.value) ? f.email.value : '', em = typed ? CF.customerByEmail(typed, db) : null;
       var c = em || (CF.normPhone(f.phone.value).length === 7 ? CF.staffMatch({ phone: f.phone.value, email: typed, name: f.name.value }, db) : null);

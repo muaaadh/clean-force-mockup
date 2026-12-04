@@ -152,5 +152,49 @@ await step('feedback 2 Dec', async () => {
   ok(/AC service/.test(await p.textContent('#rows')), 'the home page lists AC service');
   await p.close();
 });
+await step('booking clashes 3 Dec', async () => {
+  // one crew, an empty day, a 2 room clean at 09:00 still waiting for approval (4 hours, then the 1 hour gap: busy until 14:00)
+  const d = await a.evaluate(async () => {
+    let d = CF.addDays(CF.today(), 26); while (CF.isFriday(d)) d = CF.addDays(d, 1);
+    const ts = CF.db().teams.filter(t => t.active !== false);
+    for (const t of ts.slice(1)) await CF.api.saveTeam({ ...t, active: false });
+    for (const x of CF.db().bookings.filter(x => x.date === d && x.status !== 'cancelled')) await CF.api.updateBooking(x.id, { status: 'cancelled' });
+    const mk = (slot, option, team) => CF.api.createBooking({ byStaff: true, phone: '7345678', name: 'Clash Test', area: 'male', address: 'M. Test', service: 'home', option, date: d, slot, team: team || '', method: 'cash', source: 'phone' });
+    const b9 = await mk('09:00', '2br', 'A');
+    window.__clash = { b9: b9.id, b11: (await mk('11:00', '1br', 'A')).id }; // staff can still book over a clash
+    await CF.api.updateBooking(window.__clash.b11, { status: 'cancelled' });
+    return d;
+  });
+  const r = await a.evaluate(d => ({ crews: CF.crews().length, f9: CF.slotFit(d, '09:00'), f11: CF.slotFit(d, '11:00'), f14: CF.slotFit(d, '14:00'),
+    p11: CF.slotProblem(d, '11:00', null, null, 60), p14: CF.slotProblem(d, '14:00', null, null, CF.minutes('home', '3br')), m: CF.bookingMinutes(CF.booking(window.__clash.b9)) }), d);
+  ok(r.crews === 1 && r.m === 240 && r.f9 === 0 && r.f11 === 0 && r.f14 === 720, 'a 2 room clean at 09:00 keeps the only crew until 14:00 (4 hours + 1 hour gap): ' + JSON.stringify(r));
+  ok(r.p11 === 'full' && r.p14 === '', 'nothing starts at 11:00, even an hour job; a 3 room clean can start at 14:00');
+  // the booking page shows only times that fit the chosen clean, with its finish time
+  const p = await ctx.newPage(); p.setDefaultTimeout(6000); p.on('pageerror', e => errs.push(e.message));
+  await p.goto(B + 'book.html?service=home', { waitUntil: 'load' }); await p.waitForSelector('#optPick input');
+  const times = await p.evaluate(d => { const h = document.createElement('div'); document.body.appendChild(h);
+    CF.calendar(h, { date: d, minutes: CF.minutes('home', '3br'), onPick() { } });
+    return [...h.querySelectorAll('.tm')].map(x => x.querySelector('b').textContent + ' ' + x.querySelector('small').textContent).join(' | '); }, d);
+  ok(times === '09:00 \u2013 14:00 Booked | 11:00 \u2013 16:00 Booked | 14:00 \u2013 19:00 Open | 16:00 \u2013 21:00 Open | 19:00 \u2013 00:00 Open', 'a 3 room clean sees 09:00 and 11:00 booked, later times with their finish: ' + times);
+  // a second job at 16:00: 14:00 no longer fits a 3 room clean (it would end 19:00, with the gap 20:00)
+  await a.evaluate(d => CF.api.createBooking({ byStaff: true, phone: '7345678', name: 'Clash Test', area: 'male', address: 'M. Test', service: 'sofa', option: '3s', date: d, slot: '16:00', method: 'cash', source: 'phone' }), d);
+  await p.reload({ waitUntil: 'load' }); await p.waitForSelector('#optPick input');
+  const after = await p.evaluate(d => ({ big: CF.slotProblem(d, '14:00', null, null, CF.minutes('home', '3br')), small: CF.slotProblem(d, '14:00', null, null, CF.minutes('mattress', 'm1')) }), d);
+  ok(after.big === 'full' && after.small === '', 'a later job blocks a long clean before it, not a short one: ' + JSON.stringify(after));
+  await p.close();
+  // admin: the job drawer says when it ends and warns when its crew has another job then
+  const b11 = await a.evaluate(async d => (await CF.api.createBooking({ byStaff: true, phone: '7345678', name: 'Clash Test', area: 'male', address: 'M. Test', service: 'home', option: '1br', date: d, slot: '11:00', team: 'A', method: 'cash', source: 'phone' })).id, d);
+  await open(b11);
+  const w = await a.evaluate(() => ({ end: document.querySelector('#bEnd').textContent, warn: document.querySelector('#bWarn').hidden ? '' : document.querySelector('#bWarn').textContent }));
+  ok(/^Ends 14:00 \(3 hours\)\. The crew is free again at 15:00\./.test(w.end) && /Every crew is busy then/.test(w.warn) && /Crew 1 has CF-\d+ 09:00 \u2013 13:00/.test(w.warn), 'the drawer shows the end time and the clash: ' + JSON.stringify(w));
+  await a.evaluate(() => { const x = document.querySelector('#drawer .x'); if (x) x.click(); });
+  // admin Prices: change a time and the gap, the website uses them; then back
+  await a.evaluate(() => { location.hash = 'prices'; }); await a.waitForSelector('#pGap');
+  await a.fill('input[data-ms="home"][data-mo="1br"]', '3.5'); await a.fill('#pGap', '30'); await a.click('#pSave'); await a.waitForTimeout(300);
+  const pr = await a.evaluate(() => ({ m: CF.minutes('home', '1br'), g: CF.gap() }));
+  ok(pr.m === 210 && pr.g === 30, 'Prices: a size\'s time and the gap are saved and used: ' + JSON.stringify(pr));
+  await a.fill('input[data-ms="home"][data-mo="1br"]', '3'); await a.fill('#pGap', '60'); await a.click('#pSave'); await a.waitForTimeout(300);
+  ok(await a.evaluate(() => CF.minutes('home', '1br') === 180 && CF.gap() === 60), 'Prices: times back to 3 hours and a 1 hour gap');
+});
 console.log(errs.length ? 'ERRORS:\n' + errs.join('\n') : 'no page errors'); if (errs.length) process.exitCode = 1;
 console.log(`${eng}: ${pass} passed, ${failN} failed`); await b.close();

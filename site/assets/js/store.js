@@ -2,7 +2,7 @@
 
    Pages never touch storage directly. They:
      1. wait for   CF.ready(scope)        scope: 'public' | 'book' | 'customer' | 'staff'
-     2. read from  CF.db()                a synchronous snapshot { customers, bookings, prices, blocks, slotCounts? }
+     2. read from  CF.db()                a synchronous snapshot { customers, bookings, prices, minutes, gap, blocks, slotFit? }
      3. change data only through CF.api.* and CF.auth.*  (all return Promises)
      4. redraw on  CF.onChange(fn)
 
@@ -72,9 +72,23 @@
   CF.team = function (id, db) { db = db || CF.db(); return (db.teams || D.teams).filter(function (t) { return t.id === id; })[0]; };
   function hrs(h) { return h.length ? h[0] + ' to ' + h[1] + ' hours' : h === 1 ? '1 hour' : h + ' hours'; }
   CF.hours = function (sid, oid) { var o = CF.option(sid, oid); return o && o.h ? hrs(o.h) : ''; };
-  // a start time as the window customers see: '09:00' -> '09:00 \u2013 11:00' (D.slotHours long)
-  CF.slotEnd = function (s) { var p = String(s || '').split(':'), m = (+p[0] || 0) * 60 + (+p[1] || 0) + (D.slotHours || 2) * 60; return pad(Math.floor(m / 60) % 24) + ':' + pad(m % 60); };
-  CF.slotLabel = function (s) { return s ? s + ' \u2013 ' + CF.slotEnd(s) : ''; };
+  /* how long a job keeps its crew (client, 3 Dec 2026). Minutes per size: the office's own (admin, Prices), else the most hours in data.js.
+     After every job the crew has a gap (D.gap, 1 hour) before it can start another. A booking keeps the minutes it was made with. */
+  CF.minutes = function (sid, oid, db) {
+    db = db || CF.db();
+    var m = db.minutes && db.minutes[sid] && db.minutes[sid][oid]; if (m) return m;
+    var o = CF.option(sid, oid), h = o && o.h; if (!h) return D.defaultMinutes || 180;
+    return Math.round((h.length ? h[h.length - 1] : h) * 60);
+  };
+  CF.gap = function (db) { db = db || CF.db(); return db.gap != null ? db.gap : D.gap != null ? D.gap : 60; };
+  CF.bookingMinutes = function (b, db) { return b && (b.minutes || CF.minutes(b.service, b.option, db)) || D.defaultMinutes || 180; };
+  CF.toMin = function (s) { var p = String(s || '').split(':'); return (+p[0] || 0) * 60 + (+p[1] || 0); };
+  CF.fromMin = function (m) { return pad(Math.floor(m / 60) % 24) + ':' + pad(m % 60); };
+  CF.durText = function (m) { var h = Math.floor(m / 60), r = m % 60; return (h ? h + (h === 1 ? ' hour' : ' hours') : '') + (h && r ? ' ' : '') + (r ? r + ' min' : ''); };
+  // a start time and, when the job is known, when it ends: '09:00' -> '09:00 \u2013 12:00'
+  CF.slotEnd = function (s, min) { return CF.fromMin(CF.toMin(s) + (min || (D.slotHours || 2) * 60)); };
+  CF.slotLabel = function (s, min) { return s ? (min ? s + ' \u2013 ' + CF.slotEnd(s, min) : s) : ''; };
+  CF.bookingTime = function (b, db) { return CF.slotLabel(b.slot, CF.bookingMinutes(b, db)); };
   CF.hoursRange = function (sid) { var h = [].concat.apply([], CF.service(sid).options.map(function (o) { return o.h; })), a = Math.min.apply(null, h), b = Math.max.apply(null, h); return a === b ? hrs(a) : a + ' to ' + b + ' hours'; };
   /* what a customer sees: Booked, Confirmed and paid, We clean */
   CF.STAGES = ['Booked', 'Confirmed and paid', 'We clean'];
@@ -138,34 +152,50 @@
   };
   CF.dayClosed = function (date, db) { db = db || CF.db(); return (db.blocks || []).some(function (x) { return x.date === date && !x.slot; }); };
 
-  /* slot capacity is one job per team; Friday visits start after prayer.
-     The staff and local snapshots hold every booking; the public snapshot only holds counts (slotCounts). */
-  CF.slotsTaken = function (date, db, selfId) {
+  /* free times (client, 3 Dec 2026): a job keeps a crew from its start until its minutes and the gap have passed.
+     A job of m minutes can start at a time when, over that whole stretch, fewer jobs than active crews are running.
+     Requests still waiting for approval count. CF.slotFit gives the longest job that fits (720 = no limit); the database
+     has the same rule (slot_fit) and checks again when a booking is made or moved.
+     Staff and demo snapshots hold every booking; the public snapshot only holds slotFit from the database (slot_full). */
+  CF.slotFit = function (date, slot, selfId, db) {
     db = db || CF.db();
-    var count = {};
-    if (db.slotCounts) {
-      var sc = db.slotCounts[date] || {}, own = selfId ? CF.booking(selfId, db) : null;
-      for (var k in sc) count[k] = sc[k] - (own && own.date === date && own.slot === k && own.status !== 'cancelled' ? 1 : 0);
-      return count;
+    if (db.slotFit) { // public and customer pages
+      var f = db.slotFit[date + ' ' + slot];
+      return f == null ? 720 : f; // a customer moving a booking first asks for times without it (CF.api.freeTimes)
     }
-    db.bookings.forEach(function (b) { if (b.id !== selfId && b.date === date && b.status !== 'cancelled') count[b.slot] = (count[b.slot] || 0) + 1; });
-    return count;
+    var gap = CF.gap(db), cap = CF.crews(db).length, t = CF.toMin(slot);
+    var iv = db.bookings.filter(function (b) { return b.date === date && b.status !== 'cancelled' && b.id !== selfId; })
+      .map(function (b) { var a = CF.toMin(b.slot); return [a, a + CF.bookingMinutes(b, db) + gap]; });
+    var pts = [t].concat(iv.map(function (x) { return x[0]; }).filter(function (a) { return a > t; })).sort(function (x, y) { return x - y; });
+    for (var i = 0; i < pts.length; i++) {
+      var n = iv.filter(function (x) { return x[0] <= pts[i] && pts[i] < x[1]; }).length;
+      if (n >= cap) return Math.max(0, pts[i] - t - gap);
+    }
+    return 720;
+  };
+  CF.isFriday = function (date) { return parse(date).getDay() === 5; };
+  /* why a job of `min` minutes cannot start then ('' = it can). Without min: a clean of D.defaultMinutes */
+  CF.slotProblem = function (date, slot, selfId, db, min) {
+    if (CF.isFriday(date) && slot < D.fridayFrom) return 'friday';
+    if (CF.blocked(date, slot, db)) return 'closed';
+    if ((min || D.defaultMinutes || 180) > CF.slotFit(date, slot, selfId, db)) return 'full';
+    return '';
+  };
+  /* staff: the crew's other jobs that meet this one (its time and the gap, either way) */
+  CF.crewClash = function (b, db, date, slot) {
+    db = db || CF.db(); date = date || b.date; slot = slot || b.slot;
+    if (!b.team) return [];
+    var gap = CF.gap(db), a = CF.toMin(slot), e = a + CF.bookingMinutes(b, db) + gap;
+    return db.bookings.filter(function (x) {
+      if (x.id === b.id || x.team !== b.team || x.date !== date || x.status === 'cancelled') return false;
+      var xa = CF.toMin(x.slot), xe = xa + CF.bookingMinutes(x, db) + gap;
+      return xa < e && a < xe;
+    });
   };
   /* quotes and invoices: a total, and what is needed before one can be saved */
   CF.docTotal = function (d) { return Math.max(0, (d.items || []).reduce(function (t, i) { return t + Math.round(i.q * i.p); }, 0) - (d.discount || 0)); };
   CF.cleanDoc = function (d) { return !!(d && d.name && d.date && d.due && d.items && d.items.length && d.items.every(function (i) { return i.d && i.q > 0 && i.p >= 0; })); };
   CF.newTeamId = function (db) { var n = 2; while ((db.teams || []).some(function (t) { return t.id === 'T' + n; })) n++; return 'T' + n; };
-  CF.isFriday = function (date) { return parse(date).getDay() === 5; };
-  CF.slotProblem = function (date, slot, selfId, db) {
-    if (CF.isFriday(date) && slot < D.fridayFrom) return 'friday';
-    if (CF.blocked(date, slot, db)) return 'closed';
-    if (db && db.slotFull || CF.db().slotFull) { // public and customer pages only know which times are taken
-      var own = selfId && CF.booking(selfId, db);
-      return (db || CF.db()).slotFull[date + ' ' + slot] && !(own && own.date === date && own.slot === slot) ? 'full' : '';
-    }
-    if ((CF.slotsTaken(date, db, selfId)[slot] || 0) >= CF.crews(db).length) return 'full';
-    return '';
-  };
   CF.problemText = {
     friday: D.fridayFrom >= '24:00' ? 'We are closed on Fridays. Pick another day.' : 'Friday visits start at ' + D.fridayFrom + '.', full: 'That time is full. Pick another.', closed: 'We are closed then. Pick another time.', past: 'Pick a day from tomorrow.',
     not_changeable: 'This visit can no longer be changed online. Call ' + D.phone + '.', network: 'No connection. Try again.', invalid: 'Check the details and try again.',
@@ -380,13 +410,13 @@
         if (isStaff && input.email && !CF.validEmail(input.email)) throw err('invalid');
         if (!isStaff) {
           if (input.date <= todayIso() || input.date > addDays(todayIso(), D.bookAhead)) throw err('past');
-          var why = CF.slotProblem(input.date, input.slot, null, db); if (why) throw err(why);
+          var why = CF.slotProblem(input.date, input.slot, null, db, CF.minutes(input.service, input.option, db)); if (why) throw err(why);
         }
         var c = findOrCreateCustomer(db, input, isStaff);
         var b = {
           id: 'CF-' + (db.nextBooking++), customerId: c.id, service: input.service, option: input.option, addons: input.addons || [],
           price: isStaff && input.price != null && input.price !== '' ? Math.max(0, Math.round(+input.price)) : CF.quote(input.service, input.option, input.addons, db),
-          date: input.date, slot: input.slot, area: input.area, address: input.address,
+          date: input.date, slot: input.slot, minutes: CF.minutes(input.service, input.option, db), area: input.area, address: input.address,
           status: isStaff && input.paid ? 'confirmed' : 'booked', team: isStaff ? input.team || '' : '', method: input.method === 'transfer' ? 'transfer' : 'cash', payments: [],
           source: isStaff ? input.source || 'phone' : 'web', created: todayIso(), notes: input.notes || '', slip: !!input.slip
         };
@@ -430,6 +460,8 @@
       });
     },
     setPrices: function (map) { return mutate(function (db) { db.prices = map || {}; return db.prices; }); },
+    setDurations: function (map, gap) { return mutate(function (db) { db.minutes = map || {}; if (gap != null) db.gap = gap; return db.minutes; }); },
+    freeTimes: function () { return Promise.resolve(); }, // the demo works free times out from every booking
     /* a refund or a mistake: takes the payments off a booking */
     clearPayments: function (id) { return mutate(function (db) { var b = CF.booking(id, db); if (!staffNow() || !b) throw err('not_found'); b.payments = []; return b; }); },
     saveTeam: function (t) {
@@ -532,7 +564,7 @@
         if (!CF.changeable(b)) throw err('not_changeable');
         if (b.date === date && b.slot === slot) return b;
         if (date <= todayIso() || date > addDays(todayIso(), D.bookAhead)) throw err('past');
-        var why = CF.slotProblem(date, slot, b.id, db); if (why) throw err(why);
+        var why = CF.slotProblem(date, slot, b.id, db, CF.bookingMinutes(b, db)); if (why) throw err(why);
         b.date = date; b.slot = slot; b.team = ''; // a paid visit stays confirmed; the crew may be busy at the new time
         return b;
       });
@@ -606,6 +638,10 @@
     addPayment: function (id, p) { return driver.addPayment(id, p); },
     saveCustomer: function (c) { return driver.saveCustomer(c); },
     setPrices: function (m) { return driver.setPrices(m); },
+    /* staff: minutes per size { service: { option: minutes } } and the gap after every job */
+    setDurations: function (m, gap) { return driver.setDurations(m, gap); },
+    /* customer moving a booking: free times as if that booking were not there (id), or back to normal (no id) */
+    freeTimes: function (id) { return driver.freeTimes(id || ''); },
     setBlock: function (date, slot, closed, note) { return driver.setBlock(date, slot || '', !!closed, note || ''); },
     track: function (id, contact) { return driver.track(CF.normId(id), contact); },
     saveMyDetails: function (v) { return driver.saveMyDetails(v); },

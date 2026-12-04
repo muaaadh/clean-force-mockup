@@ -27,7 +27,8 @@ const tables = {
   documents: [], expenses: [], teams: [{ id: 'A', name: 'Crew 1', members: '', active: true }],
   blocks: [{ date: plus(notFriday(5)), slot: '', note: 'Training day' }, { date: plus(notFriday(6)), slot: '14:00', note: null }],
   staff: [{ user_id: 'staff-1', name: 'Office', role: 'owner' }],
-  settings: [{ bank_name: 'Test Bank', bank_account: '', bank_holder: 'Clean Force' }]
+  settings: [{ bank_name: 'Test Bank', bank_account: '', bank_holder: 'Clean Force', gap_minutes: 60 }],
+  service_options: [{ service_id: 'home', id: '1br', minutes: 200 }]
 };
 const users = { 'office@x.mv': 'staff-1', 'someone@x.mv': 'cust-9', 'aishath@example.com': 'cust-1' };
 const calls = [];
@@ -123,7 +124,7 @@ delete rpcImpl.my_customer;
 ok('a visitor who is not signed in hears schedule changes on the booking page');
 
 /* ---------- public ---------- */
-rpcImpl.slot_full = () => ({ data: [{ date: plus(notFriday(3)), slot: '11:00' }], error: null });
+rpcImpl.slot_full = a => ({ data: a.p_exclude ? [] : [{ date: plus(notFriday(3)), slot: '11:00', fit: 0 }, { date: plus(notFriday(3)), slot: '14:00', fit: 120 }], error: null });
 await CF.ready('book');
 assert.equal(CF.backend, 'supabase');
 assert.deepEqual(plain(CF.db().customers), []);
@@ -131,6 +132,13 @@ assert.equal(CF.price('home', '1br'), 480);
 assert.equal(CF.price('home', '2br'), 0); assert.equal(CF.price('sofa', '8s'), 1900);
 assert.equal(CF.slotProblem(plus(notFriday(3)), '11:00'), 'full');
 assert.equal(CF.slotProblem(plus(notFriday(3)), '09:00'), '');
+// a time that takes a job of up to 2 hours: free for a sofa, not for a 1 room clean (200 minutes from the database)
+assert.equal(CF.minutes('home', '1br'), 200); assert.equal(CF.minutes('sofa', '3s'), 90); assert.equal(CF.gap(), 60);
+assert.equal(CF.slotProblem(plus(notFriday(3)), '14:00', null, null, CF.minutes('home', '1br')), 'full');
+assert.equal(CF.slotProblem(plus(notFriday(3)), '14:00', null, null, CF.minutes('sofa', '3s')), '');
+await CF.api.freeTimes('CF-1002'); assert.equal(calls.filter(c => c[1] === 'slot_full').pop()[2].p_exclude, 'CF-1002');
+assert.equal(CF.slotProblem(plus(notFriday(3)), '11:00'), '', 'times without the booking being moved');
+await CF.api.freeTimes(); assert.equal(CF.slotProblem(plus(notFriday(3)), '11:00'), 'full');
 assert.deepEqual(plain(CF.db().blocks), [{ date: plus(notFriday(5)), slot: '', note: 'Training day' }, { date: plus(notFriday(6)), slot: '14:00', note: '' }]);
 assert.equal(CF.slotProblem(plus(notFriday(5)), '09:00'), 'closed');
 assert.equal(CF.slotProblem(plus(notFriday(6)), '14:00'), 'closed');
@@ -170,7 +178,7 @@ assert.equal(await CF.api.slipUrl('CF-1002'), null);
 const st = await CF.auth.staffSignIn('office@x.mv', 'good');
 assert.deepEqual(plain(st), { name: 'Office', role: 'owner' });
 let db = CF.db();
-assert.equal(db.slotFull, undefined);
+assert.equal(db.slotFit, undefined);
 assert.equal(db.customers.length, 2);
 assert.equal(db.blocks.length, 2);
 assert.deepEqual(plain(CF.customer('C101', db)), { id: 'C101', name: 'Sea Breeze Inn', email: '', phone: '7459789', area: 'male', address: 'M. Sea View', business: true, contact: 'Nasha', since: plus(-30), notes: '', login: false });
@@ -180,7 +188,9 @@ assert.deepEqual(plain(b1.payments), [{ amt: 250, date: plus(-5), method: 'cash'
 assert.equal(CF.due(b1), 0); assert.equal(b1.notes, ''); assert.equal(b1.customerId, 'C100');
 const b2 = CF.booking('CF-1002', db);
 assert.equal(b2.team, ''); assert.equal(b2.slip, true); assert.equal(CF.due(b2), 700);
-assert.equal(CF.slotsTaken(plus(notFriday(3)))['11:00'], 1);
+// one crew: the 11:00 job (deep, 1 room: 3 hours, then the gap) keeps it until 15:00
+assert.equal(CF.bookingMinutes(b2), 180); assert.equal(CF.slotFit(plus(notFriday(3)), '11:00'), 0);
+assert.equal(CF.slotFit(plus(notFriday(3)), '09:00'), 60); assert.equal(CF.slotFit(plus(notFriday(3)), '14:00'), 0); assert.equal(CF.slotFit(plus(notFriday(3)), '16:00'), 720);
 assert.equal(CF.customerByPhone('7459789').name, 'Sea Breeze Inn');
 assert.equal(CF.customerByEmail('AISHATH@example.com').id, 'C100');
 assert.ok(calls.some(c => c[0] === 'channel' && c[1] === 'blocks'), 'staff listen to blocks');

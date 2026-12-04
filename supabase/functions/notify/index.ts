@@ -10,7 +10,7 @@ type Event = 'created' | 'confirmed' | 'cancelled' | 'done';
 const EVENTS: Event[] = ['created', 'confirmed', 'cancelled', 'done'];
 
 type Notice = {
-  id: string; status: string; date: string; slot: string; service: string; option: string; addons: string[];
+  id: string; status: string; date: string; slot: string; minutes?: number | null; service: string; option: string; addons: string[];
   price: number; paid: number; due: number; method: 'cash' | 'transfer'; area: string; address: string;
   customer: { name: string; email: string | null; contact: string; business: boolean };
   office: { phone: string; bank_name: string; bank_account: string; bank_holder: string };
@@ -37,9 +37,9 @@ function day(iso: string): string {
   const t = new Date(Date.UTC(y, m - 1, d));
   return `${DAYS[t.getUTCDay()]} ${d} ${MONTHS[m - 1]} ${y}`;
 }
-// a start time as the two hour window customers book: '09:00' -> '09:00 to 11:00'
-function win(slot: string): string {
-  const [h, m] = slot.split(':').map(Number), e = h * 60 + (m || 0) + 120;
+// a start time and when the job ends: '09:00' -> '09:00 to 12:00' (the booking's minutes; 2 hours for older notices)
+export function win(slot: string, minutes?: number | null): string {
+  const [h, m] = slot.split(':').map(Number), e = h * 60 + (m || 0) + (minutes && minutes > 0 ? minutes : 120);
   return `${slot} to ${String(Math.floor(e / 60) % 24).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`;
 }
 // sample data (seed.sql) uses these; never send to them
@@ -49,7 +49,7 @@ const isSample = (email: string) => /@example\.(com|org|net)$/i.test(email) || /
 export function compose(n: Notice, event: Event, siteUrl: string): Mail {
   const hi = n.customer.business && n.customer.contact ? n.customer.contact : n.customer.name;
   const what = n.service + ', ' + n.option.toLowerCase() + (n.addons.length ? ' + ' + n.addons.join(', ').toLowerCase() : '');
-  const when = day(n.date) + ', ' + win(n.slot);
+  const when = day(n.date) + ', ' + win(n.slot, n.minutes);
   const where = n.address + (n.area ? ', ' + n.area : '');
   const track = `${siteUrl.replace(/\/+$/, '')}/track.html?id=${encodeURIComponent(n.id)}&contact=${encodeURIComponent(n.customer.email || '')}`;
   const payBy = n.office.bank_account

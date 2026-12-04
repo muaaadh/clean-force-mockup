@@ -72,11 +72,13 @@
 
     /* ---------- step 2: when (the shared calendar: open, nearly full, booked, closed) ---------- */
     var today = CF.today();
+    // how long the chosen clean keeps a crew: only times with a crew free for that long (and the gap after) are open
+    function mins() { return CF.minutes(state.service, state.option, db()); }
     if (state.date && (state.date <= today || state.date > CF.addDays(today, D.bookAhead))) state.date = '';
-    if (state.date && state.slot && !/open|few/.test(CF.slotState(state.date, state.slot).k)) state.slot = '';
-    function firstFree() { for (var k = 1; k <= D.bookAhead; k++) { var d = CF.addDays(today, k); if (/open|some/.test(CF.dayState(d))) return d; } return CF.addDays(today, 1); }
+    if (state.date && state.slot && !/open|few/.test(CF.slotState(state.date, state.slot, null, mins()).k)) state.slot = '';
+    function firstFree() { for (var k = 1; k <= D.bookAhead; k++) { var d = CF.addDays(today, k); if (/open|some/.test(CF.dayState(d, null, mins()))) return d; } return CF.addDays(today, 1); }
     var cal = CF.calendar($('#calPick'), {
-      date: state.date || firstFree(), slot: state.slot,
+      date: state.date || firstFree(), slot: state.slot, minutes: mins,
       mine: acct ? CF.bookingsOf(acct.id, db()) : [],
       onPick: function (d, sl) { state.date = d; state.slot = sl; $('#err1').hidden = true; summary(); },
       onDay: function (d) { if (state.date !== d) { state.date = d; state.slot = ''; summary(); } }
@@ -108,6 +110,11 @@
       if (t.name === 'service') { state.service = t.value; renderOptions(); }
       if (t.name === 'btype') { state.kind = t.value; renderOptions(); }
       if (t.name === 'option') state.option = t.value;
+      // a bigger clean may no longer fit the time picked
+      if (/^(service|btype|option)$/.test(t.name)) {
+        if (state.slot && !/open|few/.test(CF.slotState(state.date, state.slot, null, mins()).k)) { state.slot = ''; $('#err1').textContent = 'That time is too short for this clean. Pick another.'; $('#err1').hidden = false; }
+        renderSlots();
+      }
       if (t.name === 'addon') state.addons = $$('input[name=addon]:checked').map(function (x) { return x.value; });
       if (t.name === 'area') state.area = t.value;
       if (t.name === 'method') $('#bankBox').hidden = t.value !== 'transfer';
@@ -124,7 +131,7 @@
       var rows = [[s.unit, o.name], ['Takes', CF.hours(s.id, o.id)]];
       if (kindOf(s) && !kindOf(s).options) rows.unshift(['Type', kindOf(s).name]);
       if (state.addons.length) rows.push(['Extras', CF.addonText(state.addons)]);
-      if (state.date) rows.push(['When', CF.relDay(state.date) + (state.slot ? ', ' + CF.slotLabel(state.slot) : '')]);
+      if (state.date) rows.push(['When', CF.relDay(state.date) + (state.slot ? ', ' + CF.slotLabel(state.slot, mins()) : '')]);
       if (step >= 2) rows.push(['Where', CF.area(state.area).name]);
       $('#sList').innerHTML = rows.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('');
       var t = CF.money(total) + (s.monthly ? ' a month' : '');
@@ -219,7 +226,7 @@
       el.innerHTML = '<div class="done-box"><div class="tick">' + CF.icon.tick + '</div>' +
         '<h1 tabindex="-1">Request sent.</h1><p class="lead">' + (method === 'transfer' && CF.hasBank() ? 'Pay by transfer and upload the slip in My bookings. ' : method === 'transfer' ? 'We send you our bank details. ' : 'Our office will arrange the payment with you. ') + 'Your visit is confirmed once it is paid.</p>' +
         '<span class="num">' + b.id + '</span>' +
-        '<dl><dt>Clean</dt><dd>' + esc(s.name) + (kindOf(s) && !kindOf(s).options ? ' (' + esc(kindOf(s).name.toLowerCase()) + ')' : '') + ', ' + esc(o.name.toLowerCase()) + (b.addons.length ? ' + ' + esc(CF.addonText(b.addons).toLowerCase()) : '') + '</dd><dt>When</dt><dd>' + CF.relDay(b.date) + ', ' + CF.slotLabel(b.slot) + '</dd>' +
+        '<dl><dt>Clean</dt><dd>' + esc(s.name) + (kindOf(s) && !kindOf(s).options ? ' (' + esc(kindOf(s).name.toLowerCase()) + ')' : '') + ', ' + esc(o.name.toLowerCase()) + (b.addons.length ? ' + ' + esc(CF.addonText(b.addons).toLowerCase()) : '') + '</dd><dt>When</dt><dd>' + CF.relDay(b.date) + ', ' + CF.bookingTime(b) + '</dd>' +
         '<dt>Where</dt><dd>' + esc(b.address) + ', ' + esc(CF.area(b.area).name) + '</dd><dt>Pay</dt><dd>' + (method === 'cash' ? 'Cash, before the visit' : 'Bank transfer') + '</dd>' +
         '<dt>Total</dt><dd><b>' + CF.money(b.price) + '</b></dd></dl>' +
         (method === 'transfer' && CF.hasBank() ? '<div class="bankbox" style="text-align:left;margin-top:16px"><span>' + esc(D.bank.name) + ' &middot; ' + esc(D.bank.holder) + '. Put <b>' + b.id + '</b> in the remarks.</span><span><code>' + D.bank.account + '</code><button class="copy" type="button" id="copyAcc2">Copy</button></span></div>' : '') +
@@ -232,7 +239,7 @@
 
     renderOptions();
     $('#bankBox').hidden = form.method.value !== 'transfer';
-    CF.onChange(function () { if (busy || !$('#done').hidden) return; if (state.slot && CF.slotState(state.date, state.slot).k !== 'open') { state.slot = ''; if (step === 2) { go(1, true); $('#err1').textContent = 'That time was just taken. Pick another.'; $('#err1').hidden = false; } } renderSlots(); summary(); }); // the office changed the schedule
+    CF.onChange(function () { if (busy || !$('#done').hidden) return; if (state.slot && CF.slotState(state.date, state.slot, null, mins()).k !== 'open') { state.slot = ''; if (step === 2) { go(1, true); $('#err1').textContent = 'That time was just taken. Pick another.'; $('#err1').hidden = false; } } renderSlots(); summary(); }); // the office changed the schedule
     go(acct && q.get('step') === '2' && state.date && state.slot ? 2 : 0, true);
     var wf = $('.wa-float'); if (wf) wf.classList.add('lift');
   }, function () {
